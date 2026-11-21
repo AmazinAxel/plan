@@ -128,6 +128,7 @@ Detected via `matchMedia("(hover: none) and (pointer: coarse)")` OR mobile UA re
 - No rounding anywhere (no `border-radius`, square line caps). Inline icons = `viewBox` + paths only; one global `svg` rule styles stroke. All chrome buttons `--btn` (40px) squares: bar icons, `#m-view`, per-list `.list-add`/`.list-del`.
 - Palette hides search input on mobile (`body.touch #palette-input { display: none }`); full tappable list.
 - Confirm dialogs render `Confirm` button; hidden desktop (Enter → `form.requestSubmit()`).
+- Selection invisible on touch except in `insert` (CSS only; state still drives swipe/delete-list fallback).
 - Tap empty space → deselect (single: entry only; multi: both).
 - Touch while editing (`insert`): inside active field = caret/selection. Elsewhere commits; then: tap on entry/header in same list opens it at tapped spot (re-resolved by id via `editEntryById`/`editListById`, board re-rendered); tap elsewhere commits + deselects; touch that scrolled commits + deselects, opens nothing.
   - Can't decide at press (could be scroll start): `pointerdown` only arms (records point + same-list target while node live); `touchend`/`touchcancel` decides by travel (>10px = scroll). Committing on press re-renders mid-scroll (detached `<ul>`, list freezes, entry under finger opens). End listeners on `document` bubble phase → `board` swipe handler runs first, still sees `insert` (sideways-drifting scroll mustn't switch lists).

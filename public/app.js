@@ -1632,7 +1632,7 @@ function setupTouch() {
     }
     swipe.dx = dx;
     swipe.li.style.transform = `translateX(${dx}px)`;
-    swipe.li.style.boxShadow = `${-dx}px 0 var(--accent)`;
+    swipe.li.style.boxShadow = `${-dx}px 0 var(--blue2)`;
   }, { passive: true });
   const endSwipe = (e) => {
     const s = swipe;
@@ -1722,7 +1722,6 @@ async function reveal() {
     // into the catch instead of throwing past it and never revealing the page.
     (async () => Promise.all([
       document.fonts.load("1em Sora"),
-      document.fonts.load("1em 'Hammersmith One'"),
       ...[...board.querySelectorAll("img:not(.sized)")].map((img) => img.decode()),
     ]))().catch(() => {}),
     new Promise((r) => setTimeout(r, 1500)),

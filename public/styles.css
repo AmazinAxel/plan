@@ -1,51 +1,6 @@
-@font-face {
-  font-family: 'Hammersmith One';
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/hammersmith-one-latin.woff2");
-}
-
-@font-face {
-  font-family: 'Sora';
-  font-weight: 300 600;
-  font-display: swap;
-  src: url("/fonts/sora-latin.woff2");
-}
-
 :root {
-  /* Polar Night */
-  --darkest1: #2e3440;
-  --darkest2: #3b4252;
-  --darkest3: #434c5e;
-  --darkest4: #4c566a;
-
-  /* Snow Storm */
-  --lightest1: #eceff4;
-  --lightest3: #d8dee9;
-
-  /* Frost */
-  --blue2: #81a1c1;
-  --blue3: #5e81ac;
-
-  /* Fonts */
-  --headerFont: 'Hammersmith One', Roboto, sans-serif;
-  --primaryFont: 'Sora', Roboto, sans-serif;
-  --ease: cubic-bezier(0, 0.6, 0.3, 1);
   /* outer size of every mobile chrome button (bars, view toggle, diamond tip-to-tip) */
   --btn: 40px;
-
-  /* semantic */
-  --bg: var(--darkest1);
-  --fg: var(--lightest1);
-  --muted: var(--lightest3);
-  --surface: var(--darkest2);
-  --border: var(--darkest3);
-  --accent: var(--blue2);
-  --selection: var(--blue2);
-}
-
-* {
-  box-sizing: border-box;
 }
 
 html,
@@ -63,9 +18,6 @@ body:not(.ready) > :not(.bg) {
 }
 
 body {
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--primaryFont);
   font-size: 21px;
   overflow: hidden;
 }
@@ -81,7 +33,7 @@ body {
   object-fit: cover;
   z-index: -1;
   pointer-events: none;
-  background: var(--bg);
+  background: var(--dark1);
 }
 
 .bg.out {
@@ -100,20 +52,6 @@ textarea {
   outline: none;
 }
 
-input,
-button,
-textarea {
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: 0.2rem solid var(--border);
-  padding: 6px 8px;
-}
-
-button {
-  cursor: pointer;
-}
-
 /* Inline icons (index.html) carry only viewBox + paths; stroke look lives here.
    Square caps/joins: no rounding anywhere. */
 svg {
@@ -128,9 +66,9 @@ svg {
 }
 
 dialog {
-  background: var(--surface);
-  color: var(--fg);
-  border: 0.2rem solid var(--border);
+  background: var(--dark1);
+  color: var(--light1);
+  border: var(--b) solid var(--blue3);
   padding: 16px;
   min-width: 280px;
 }
@@ -175,19 +113,17 @@ dialog form {
   padding: 12px 16px;
   height: 56px;
   position: relative;
-  background: var(--surface);
-  border-bottom: 0.2rem solid var(--border);
+  border-bottom: var(--b) solid var(--blue3);
 }
 
 #m-palette {
   background: transparent;
   border: none;
   padding: 0;
-  font-family: var(--headerFont);
+  font-weight: 700;
   font-size: 28px;
-  letter-spacing: 0.5px;
   cursor: default;
-  color: var(--blue2);
+  color: var(--light3);
 }
 
 @media (max-width: 400px) {
@@ -248,33 +184,32 @@ body.dragging-scroll .entries {
   flex: 0 0 350px;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: 0.2rem solid var(--border);
+  background: var(--dark1);
+  border: var(--b) solid var(--blue3);
   max-height: calc(100vh - 88px);
   overflow: hidden;
 }
 
 .list[data-selected] {
-  border-color: var(--selection);
+  border-color: var(--blue2);
 }
 
 .list[data-list-selected] .list-name {
-  background: var(--darkest3);
+  background: var(--dark2);
 }
 
 /* When the first entry is selected, the header's bottom border becomes the top
    edge of that entry's selection outline. */
 .list[data-first-selected] .list-name {
-  border-bottom-color: var(--selection);
+  border-bottom-color: var(--blue2);
 }
 
 .list-name {
   padding: 10px 14px;
-  border-bottom: 0.2rem solid var(--border);
+  border-bottom: var(--b) solid var(--dark4);
   transition: border-bottom-color 0.15s var(--ease);
-  font-family: var(--headerFont);
+  font-weight: 700;
   font-size: 22px;
-  letter-spacing: 0.5px;
   /* Long-press to drag a list would otherwise select the name text on touch. */
   user-select: none;
   -webkit-user-select: none;
@@ -288,7 +223,7 @@ body.dragging-scroll .entries {
 
 .list-name:empty::after {
   content: "—";
-  color: var(--muted);
+  color: var(--light3);
 }
 
 .entries {
@@ -314,7 +249,7 @@ body.dragging-scroll .entries {
 }
 
 .entry+.entry {
-  border-top: 0.2rem solid var(--border);
+  border-top: var(--b) solid var(--dark4);
 }
 
 /* Dim only the text via an alpha color — not `opacity`, which would also fade
@@ -324,7 +259,7 @@ body.dragging-scroll .entries {
   font-style: italic;
   text-align: center;
   color: rgba(216, 222, 233, 0.55);
-  /* --lightest3 (#d8dee9) at 55% */
+  /* --light3 (#d8dee9) at 55% */
 }
 
 .entry[data-sep]+.entry {
@@ -334,15 +269,15 @@ body.dragging-scroll .entries {
 .entry[data-todo] {
   background: var(--blue3);
   border-top-color: var(--blue3);
-  color: var(--lightest1);
+  color: var(--light1);
 }
 
 /* The divider at the top of a selected/todo entry matches that entry's own
    background, otherwise the gray separator bleeds into the color. */
 .entry[data-selected] {
-  background: var(--darkest3);
-  border-top-color: var(--darkest3);
-  outline: 0.2rem solid var(--selection);
+  background: var(--dark2);
+  border-top-color: var(--dark2);
+  outline: var(--b) solid var(--blue2);
 }
 
 /* todo overrides the selection background so it stays blue while selected */
@@ -353,8 +288,8 @@ body.dragging-scroll .entries {
 
 /* editing — lighten the background of the entry being edited */
 body[data-mode="insert"] .entry[data-selected] {
-  background: var(--darkest4);
-  border-top-color: var(--darkest4);
+  background: var(--dark4);
+  border-top-color: var(--dark4);
 }
 
 body[data-mode="insert"] .entry[data-selected][data-todo] {
@@ -362,7 +297,36 @@ body[data-mode="insert"] .entry[data-selected][data-todo] {
   border-top-color: var(--blue2);
 }
 
+/* Touch: selection still exists internally (swipe targets, delete-list
+   fallback) but is only shown while editing — no lingering highlight after a
+   drag, swipe or commit. */
+body.touch:not([data-mode="insert"]) .list[data-selected] {
+  border-color: var(--blue3);
+}
+
+body.touch:not([data-mode="insert"]) .list[data-list-selected] .list-name {
+  background: none;
+}
+
+body.touch:not([data-mode="insert"]) .list[data-first-selected] .list-name {
+  border-bottom-color: var(--dark4);
+}
+
+body.touch:not([data-mode="insert"]) .entry[data-selected] {
+  background: none;
+  border-top-color: var(--dark4);
+  outline: none;
+}
+
+body.touch:not([data-mode="insert"]) .entry[data-selected][data-todo] {
+  background: var(--blue3);
+  border-top-color: var(--blue3);
+}
+
 .entry textarea {
+  /* Block, not the default inline-block: an inline field sits on the text
+     baseline, leaving descender space under it that grows the entry's bottom. */
+  display: block;
   width: 100%;
   resize: none;
   overflow: hidden;
@@ -492,11 +456,11 @@ body[data-view="multi"] #dots {
 #dots span {
   width: 8px;
   height: 8px;
-  background: var(--darkest3);
+  background: var(--dark2);
 }
 
 #dots span[data-active] {
-  background: var(--accent);
+  background: var(--blue2);
 }
 
 /* default (desktop): hide mobile-only chrome */
@@ -558,9 +522,9 @@ body.touch #dots { order: 2; }
 body.touch #topbar {
   order: 3;
   border-bottom: none;
-  border-top: 0.2rem solid var(--border);
+  border-top: var(--b) solid var(--blue3);
   /* 56px below the border line, buttons centered in it. */
-  height: calc(56px + 0.2rem);
+  height: calc(56px + var(--b));
   padding-block: 0;
 }
 
@@ -601,7 +565,7 @@ body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
   width: var(--btn);
   height: var(--btn);
   padding: 0;
-  background: var(--surface);
+  background: var(--dark1);
 }
 
 .list-add {
@@ -609,7 +573,7 @@ body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
 }
 
 .list-del {
-  font-family: var(--headerFont);
+  font-weight: 700;
   font-size: 22px;
   top: calc((20px + 1lh - var(--btn)) / 2);
 }
@@ -634,8 +598,8 @@ body.touch #img-actions {
   gap: 6px;
   height: 56px;
   padding: 0 10px;
-  border-top: 0.2rem solid var(--border);
-  background: var(--surface);
+  border-top: var(--b) solid var(--blue3);
+  background: var(--dark1);
 }
 
 body.touch #actions button,
@@ -680,7 +644,7 @@ body.touch .confirm-btn {
   width: 100%;
   background: var(--blue3);
   border-color: var(--blue3);
-  color: var(--lightest1);
+  color: var(--light1);
   padding: 10px;
 }
 
@@ -723,12 +687,12 @@ body.touch #palette[data-naming] #palette-input {
 }
 
 #palette-list li[data-active] {
-  background: var(--darkest3);
+  background: var(--dark2);
 }
 
 #palette-list li[data-default]::after {
   content: " ★";
-  color: var(--muted);
+  color: var(--light3);
 }
 
 .sortable-ghost {
@@ -736,5 +700,5 @@ body.touch #palette[data-naming] #palette-input {
 }
 
 .sortable-drag {
-  background: var(--darkest3);
+  background: var(--dark2);
 }
