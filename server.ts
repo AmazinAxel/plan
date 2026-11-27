@@ -106,7 +106,8 @@ const saveData = db.transaction((body: Data, expected: string | null): Response 
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://amazinaxel.com",
+  "font-src 'self' https://amazinaxel.com",
   "img-src * data: blob:",
   "object-src 'none'",
   "base-uri 'none'",
@@ -148,7 +149,7 @@ const cssUrl = `/styles.css?v=${await version("styles.css")}`;
 const jsUrl = `/app.js?v=${await version("app.js")}`;
 const [beforePreloads, beforeBoot, rest] = (await new HTMLRewriter()
   .on("head", { element: (el) => { el.append("<!--P-->", { html: true }); } })
-  .on('link[rel="stylesheet"]', { element: (el) => { el.setAttribute("href", cssUrl); } })
+  .on('link[rel="stylesheet"][href="/styles.css"]', { element: (el) => { el.setAttribute("href", cssUrl); } })
   .on('script[type="module"]', {
     element: (el) => { el.setAttribute("src", jsUrl); el.before("<!--B-->", { html: true }); },
   })
