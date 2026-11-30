@@ -1632,7 +1632,7 @@ function setupTouch() {
     }
     swipe.dx = dx;
     swipe.li.style.transform = `translateX(${dx}px)`;
-    swipe.li.style.boxShadow = `${-dx}px 0 var(--blue2)`;
+    swipe.li.style.boxShadow = `${-dx}px 0 var(--accent)`;
   }, { passive: true });
   const endSwipe = (e) => {
     const s = swipe;

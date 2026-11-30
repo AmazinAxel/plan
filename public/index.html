@@ -10,7 +10,8 @@
        never marks a font as used, so its first open would otherwise swap fonts
        mid-paint. -->
   <link rel="preload" href="https://amazinaxel.com/fonts/sora.woff2" as="font" type="font/woff2" crossorigin/>
-  <link rel="stylesheet" href="https://amazinaxel.com/css/cabin.css"/>
+  <!-- crossorigin: same anonymous connection as the font preload (one TLS handshake, not two). -->
+  <link rel="stylesheet" href="https://amazinaxel.com/css/cabin.css" crossorigin/>
   <link rel="stylesheet" href="/styles.css"/>
 </head>
 <body data-mode="normal" data-view="multi">

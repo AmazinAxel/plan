@@ -143,8 +143,8 @@ Detected via `matchMedia("(hover: none) and (pointer: coarse)")` OR mobile UA re
 - All modals close on backdrop tap. Anything dismissing on `pointerdown` (backdrop, palette rows via `fastTap`, `.confirm-btn`) calls `swallowNextClick()`.
 
 ## Styling (`public/styles.css`)
-- Nord as custom props (`--darkest1`..`--darkest4`, `--lightest1`/`--lightest3`, `--blue2`/`--blue3`; only used ones) + aliases (`--bg`, `--fg`, `--surface`, `--border`, `--accent`) + `--headerFont`, `--primaryFont`, `--ease`.
-- Fonts self-hosted `@font-face` → `public/fonts/*.woff2` (Hammersmith One, Sora variable 300–600). Update: re-pull woff2 from Google CSS (modern UA), save under new filename (immutable cache), update `@font-face` + preload URLs.
+- Base look from `https://amazinaxel.com/css/cabin.css` (Nord `--dark1`.., `--light1`.., `--blue1`..; `--b` border width; `--ease`; Sora 100–800; element defaults), linked `crossorigin` so it shares the font preload's connection. `styles.css` adds `--dark3` (cabin lacks it), aliases (`--bg`, `--fg`, `--surface`, `--border`, `--accent`), and undoes cabin bits that don't fit the board: html/body background split (hid `.bg`), 1.5 line-height, glass fill on controls, hover/focus outlines on fields and buttons, glyph bloom on entries (paint cost).
+- Headers = Sora 700 (no separate header font). CSP `style-src`/`font-src` allow amazinaxel.com.
 - No desktop buttons: `#actions`, `.list-add`/`.list-del`, `#img-actions`, `.confirm-btn` `display: none` unless `body.touch`. Top bar = exception (shown, inert on desktop). Adding a desktop button = wrong; bind a key.
 
 ## Invariants
