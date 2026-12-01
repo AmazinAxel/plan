@@ -89,7 +89,7 @@ sudo systemctl start plan
 ## Client (`public/app.js`)
 Four concerns, in file order:
 1. State + persistence: `state.data` mirrors server. `save()` throttles one PUT per `SAVE_INTERVAL` (5s); `saveNow()` immediate for destructive (deletes, undo, images, background).
-2. Render: one `render()` reconciles `<main>` by list/entry id (`listEls`/`entryEls` maps; `_k`/`_f`/`_sel`/`_items` node caches) and touches only what changed; Sortables kept per element. Servo pays per DOM call + per reflow (full rebuild ≈ 10× slower there). Code that hollows out a node (editors) resets its `_k`. Measure before writes, write after (`scrollSelectionIntoView`): one forced layout per action.
+2. Render: one `render()` reconciles `<main>` by list/entry id (`listEls`/`entryEls` maps; `_k`/`_f`/`_sel`/`_items` node caches) and touches only what changed; Sortables kept per element. Servo pays per DOM call + per reflow (full rebuild ≈ 10× slower there). Code that hollows out a node (editors) resets its `_k`. Servo keeps a stale `scrollHeight` when a non-last child of a scroller shrinks (blank strip below last entry): `relayout(ul)` flips a no-op style after entry content changes (render + live typing). Measure before writes, write after (`scrollSelectionIntoView`): one forced layout per action.
 3. Modes: `body.dataset.mode` = `"normal" | "insert" | "palette" | "confirm" | "image"` (background dialog reuses `palette`). Desktop key handler no-op outside `normal`.
    - Undo: `pushHistory()` deep-clones `state.data` + `selection` onto 5-deep stack before each mutation; `undo()` (Ctrl+Z, normal only) restores, pushing current onto `future`; `redo()` (Ctrl+Shift+Z) reverses. `pushHistory()` clears `future`. Restored snapshots keep live `state.data.version` (no 409). Abandoned creations pop their snapshot (no no-op undo). `applyRemote()` clears stack.
 4. Drag: SortableJS, groups `"lists"` (horizontal), `"entries"`. Cross-list in single view: drag flips to multi view for duration (`onStart` in `attachSortables`), back on drop. Own edge auto-scroll replaces Sortable's. Disabled while editing (text selection). Desktop single view cycles lists on 80px+ horizontal mouse drag over empty board.
@@ -123,7 +123,7 @@ Detected via `matchMedia("(hover: none) and (pointer: coarse)")` OR mobile UA re
 - `#topbar` visible. Desktop: passive header with plan name, `#actions` hidden, `#m-palette` no handler. Mobile: bar at page bottom, hidden while editing (keyboard up); name left (opens palette), `#actions` icons right-aligned inside it; `#m-view` hidden ≤600px wide.
 - Board keeps 96px bottom padding (swipe area) except while editing.
 - Swipe-to-switch lists only in single view, only starting off entries; multi view scrolls naturally (no latching).
-- Entry swipe (normal mode): left deletes, right toggles todo, past 30% width. Selection unchanged: target passed to `deleteEntry`/`toggleTodo` explicitly (no select round-trip). Entry follows finger over `--accent` strip (offset box-shadow). Latches on first move if horizontal; long-press drag aborts it.
+- Entry swipe (normal mode): left deletes, right toggles todo, past 30% width. Selection unchanged: target passed to `deleteEntry`/`toggleTodo` explicitly (no select round-trip). Entry follows finger over `--blue2` strip (offset box-shadow). Latches on first move if horizontal; long-press drag aborts it.
 - `#actions` starts with undo / redo icons (= Ctrl+Z / Ctrl+Shift+Z; commit open field first); `#m-redo` `disabled` (greyed) while `future` empty, synced in `render()`. Then new list, `#m-view` (two offset boxes).
 - No rounding anywhere (no `border-radius`, square line caps). Inline icons = `viewBox` + paths only; one global `svg` rule styles stroke. All chrome buttons `--btn` (40px) squares: bar icons, `#m-view`, per-list `.list-add`/`.list-del`.
 - Palette hides search input on mobile (`body.touch #palette-input { display: none }`); full tappable list.
@@ -143,8 +143,15 @@ Detected via `matchMedia("(hover: none) and (pointer: coarse)")` OR mobile UA re
 - All modals close on backdrop tap. Anything dismissing on `pointerdown` (backdrop, palette rows via `fastTap`, `.confirm-btn`) calls `swallowNextClick()`.
 
 ## Styling (`public/styles.css`)
-- Base look from `https://amazinaxel.com/css/cabin.css` (Nord `--dark1`.., `--light1`.., `--blue1`..; `--b` border width; `--ease`; Sora 100–800; element defaults), linked `crossorigin` so it shares the font preload's connection. `styles.css` adds `--dark3` (cabin lacks it), aliases (`--bg`, `--fg`, `--surface`, `--border`, `--accent`), and undoes cabin bits that don't fit the board: html/body background split (hid `.bg`), 1.5 line-height, glass fill on controls, hover/focus outlines on fields and buttons, glyph bloom on entries (paint cost).
-- Headers = Sora 700 (no separate header font). CSP `style-src`/`font-src` allow amazinaxel.com.
+- Base look from `https://amazinaxel.com/css/cabin.css`, linked `crossorigin` (shares font preload's connection). CSP `style-src`/`font-src` allow amazinaxel.com. Headers = Sora 700.
+- Rules (keep consistent with amazinaxel.com):
+  - Colors = cabin tokens only (`--dark1..4`, `--light1..3`, `--blue1..4`, aurora, `--frost`). `styles.css` adds only `--dark3` (Nord nord2, cabin lacks it), `--btn` (40px), `--bar` (56px). No aliases, no hex/rgba literals; alpha via `color-mix(in srgb, var(--x) N%, transparent)`.
+  - Spacing = `--s` 4 / `--m` 8 / `--l` 16 only. Borders = `var(--b) solid`. No `border-radius`, square line caps.
+  - Tones: page `--dark1`; surface (lists, bars) `--dark2`; borders/dividers + selected fill `--dark3`; editing fill `--dark4`; focus/selection outline, accent text `--blue2`; active/primary (todo, palette row, confirm) `--blue3` (cabin `.active`).
+  - Controls keep cabin defaults (glass fill, `--dark4` border, `--m` padding, 500-weight buttons, 0.5 disabled). Edit fields inside rows (`.list-name input`, `.entry textarea`) are invisible (no border/padding/background): row fill shows edit, text never moves.
+  - Dialogs = cabin card, same as `~/Projects/site` modals (`--dark1`, `--blue3` border, 500px, top-anchored, `--l` padding, `--m` gap); dimmed by `--frost` box-shadow (Servo lacks `::backdrop`/modal UA styles). Touch: bottom-anchored (thumb reach).
+  - Focus: fields `:focus { outline: none }` (`:focus`, not `:focus-visible`: WebKit/Servo draw a black ring otherwise). Buttons keep cabin's keyboard ring, no hover ring.
+  - Overrides of cabin only where the board needs them: html/body background split (hid `.bg`), 1.5 line-height, glyph bloom on `.entries` (paint cost), hover ring.
 - No desktop buttons: `#actions`, `.list-add`/`.list-del`, `#img-actions`, `.confirm-btn` `display: none` unless `body.touch`. Top bar = exception (shown, inert on desktop). Adding a desktop button = wrong; bind a key.
 
 ## Invariants

@@ -140,6 +140,13 @@ function setMode(mode) { body.dataset.mode = mode; }
 const undash = (s) => s.replace(/[—–]/g, "--");
 const isSep = (s) => /^-{2,}(\s.*\s-{2,})?$/.test(s);
 
+// Servo bug: when an entry that isn't the last one gets shorter, the list's
+// scrollHeight keeps the old height, leaving a blank strip you can scroll into
+// below the last entry. Changing any style on the scroller makes Servo lay it
+// out again. row-gap does nothing on a block <ul>, so flipping it changes
+// nothing on screen; it's a style write with no read, so no forced layout.
+const relayout = (ul) => { if (ul) ul.style.rowGap = ul.style.rowGap ? "" : "0px"; };
+
 // Rendered nodes by list/entry id (see render()).
 const listEls = new Map();
 const entryEls = new Map();
@@ -207,7 +214,7 @@ function render() {
     const name = el.firstChild, ul = el.lastChild;
     if (name._k !== l.name) { name.textContent = l.name; name._k = l.name; }
     const kids = ul._items ?? [];
-    let same = kids.length === l.entries.length;
+    let same = kids.length === l.entries.length, resized = false;
     const items = l.entries.map((e, ei) => {
       let it = oldEntries.get(e.id);
       if (!it) {
@@ -225,6 +232,7 @@ function render() {
         it.toggleAttribute("data-sep", isSep(e.text));
         it.toggleAttribute("data-todo", !!e.todo);
         it._k = k;
+        resized = true;
       }
       const on = sel && ei === state.selection.entryIndex;
       if (it._sel !== on) { it.toggleAttribute("data-selected", on); it._sel = on; }
@@ -234,6 +242,7 @@ function render() {
     // Compared against what we last rendered, not the live children: a drag
     // moves nodes behind our back, and its onEnd re-renders the new order anyway.
     if (!same) ul.replaceChildren(...items);
+    else if (resized) relayout(ul);
     ul._items = items;
     // Only move a section that's out of place; detaching drops its scroll offset.
     const at = board.children[li];
@@ -562,7 +571,8 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
   input.rows = 1;
   it.appendChild(input);
   if (img) it.appendChild(img);
-  const resize = () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; };
+  // true when the line count changed (the only time the list needs relayout())
+  const resize = () => { const h = input.style.height; input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; return input.style.height !== h; };
   // Keep the field centered in the list's scroller while editing (on open, as it
   // grows, and when the soft keyboard resizes the viewport). A field taller than
   // the scroller minus EDGE_PAD margins can't be centered: pin the end the caret
@@ -584,7 +594,7 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
   // after the commit re-renders. Just an attribute flip on the <li> already in
   // the DOM — no re-render, no measurable cost.
   const syncSep = () => { it.toggleAttribute("data-sep", isSep(undash(input.value.trim()))); };
-  input.addEventListener("input", () => { resize(); syncSep(); follow(); });
+  input.addEventListener("input", () => { if (resize()) relayout(it.parentNode); syncSep(); follow(); });
   resize();
   syncSep();
   input.focus();
@@ -1632,7 +1642,7 @@ function setupTouch() {
     }
     swipe.dx = dx;
     swipe.li.style.transform = `translateX(${dx}px)`;
-    swipe.li.style.boxShadow = `${-dx}px 0 var(--accent)`;
+    swipe.li.style.boxShadow = `${-dx}px 0 var(--blue2)`;
   }, { passive: true });
   const endSwipe = (e) => {
     const s = swipe;

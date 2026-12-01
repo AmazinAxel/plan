@@ -1,24 +1,18 @@
-/* cabin.css (index.html) supplies the Nord palette (--dark1.., --light1.., --blue1..),
-   --b border width, --ease, Sora and the base element look. This sheet only adds
-   what cabin lacks and undoes what doesn't fit a full-screen board app. */
+/* cabin.css (index.html) is the base: Nord palette (--dark1.., --light1.., --blue1..),
+   --b border width, --s/--m/--l spacing, --frost, --ease, Sora, element looks.
+   This sheet uses those tokens directly (no aliases, no raw colors or spacing) and
+   only adds what a full-screen board needs. Rules: AGENTS.md "Styling". */
 :root {
-  /* Polar Night 3: cabin skips it, but it is the step between surface and edit */
+  /* Nord Polar Night 3: cabin skips it; the step between dark2 (surface) and dark4 (edit) */
   --dark3: #434c5e;
-  /* outer size of every mobile chrome button (bars, view toggle, diamond tip-to-tip) */
+  /* outer size of every mobile chrome button */
   --btn: 40px;
-
-  /* semantic */
-  --bg: var(--dark1);
-  --fg: var(--light1);
-  --surface: var(--dark2);
-  --border: var(--dark3);
-  --accent: var(--blue2);
+  /* top bar height (border excluded) */
+  --bar: 56px;
 }
 
 html,
 body {
-  margin: 0;
-  padding: 0;
   height: 100%;
 }
 
@@ -26,12 +20,11 @@ body {
    propagating to the canvas and paints over the z-index:-1 .bg image. One color,
    on the root only. */
 html {
-  background: var(--bg);
+  background: var(--dark1);
 }
 
 /* Laid out but unpainted until app.js has rendered and fonts/unsized images are in
-   (see reveal()), so nothing on screen shifts after the first frame. The root's
-   background still paints, so there is no white flash either. */
+   (see reveal()), so nothing on screen shifts after the first frame. */
 body:not(.ready) > :not(.bg) {
   visibility: hidden;
 }
@@ -42,12 +35,6 @@ body {
   /* cabin's 1.5 is for prose; board rows stay tight */
   line-height: normal;
   overflow: hidden;
-}
-
-/* cabin's glyph bloom: kept on headings and chrome, dropped on entries — a blurred
-   shadow per glyph is the most expensive thing to paint while scrolling/dragging. */
-.entries {
-  text-shadow: none;
 }
 
 /* A plan's background image, or the cover fading out over it (see
@@ -61,38 +48,28 @@ body {
   object-fit: cover;
   z-index: -1;
   pointer-events: none;
-  background: var(--bg);
+  background: var(--dark1);
 }
 
+/* background-color, not opacity: an opacity animation gets its own layer in
+   WebKit, and tearing it down paints a blank frame. */
 .bg.out {
   animation: bg-out 0.3s var(--ease) forwards;
 }
 
-/* background-color, not opacity: WebKit composites an opacity animation onto its
-   own layer, and tearing that down when it ends paints a blank frame. A color
-   animation is plain repaints, so no layer ever comes or goes. */
 @keyframes bg-out {
   to { background-color: transparent; }
 }
 
-/* Controls: cabin's shape (square, --b border), the board's tones. */
-input,
-button,
-textarea {
-  background: transparent;
-  border-color: var(--border);
-  padding: 6px 8px;
-  font-weight: inherit;
-}
-
-/* Fields show focus by their surroundings (edit background, open dialog). */
-input:focus-visible,
-textarea:focus-visible {
+/* Fields show focus by their surroundings (edit background, open dialog). :focus,
+   not :focus-visible: WebKit/Servo draw their own black ring on plain :focus. */
+input:focus,
+textarea:focus {
   outline: none;
 }
 
-/* cabin outlines buttons on hover: sticks after every tap on touch, and noise on
-   desktop where no button is clickable. Keyboard focus keeps its ring. */
+/* cabin outlines buttons on hover: sticks after every tap on touch. Keyboard
+   focus keeps its ring. */
 button:hover:not(:focus-visible) {
   outline: none;
 }
@@ -102,8 +79,7 @@ button:hover:not(:focus-visible) {
   scrollbar-color: var(--dark4) transparent;
 }
 
-/* Inline icons (index.html) carry only viewBox + paths; stroke look lives here.
-   Square caps/joins: no rounding anywhere. */
+/* Inline icons carry only viewBox + paths; stroke look lives here. Square caps. */
 svg {
   display: block;
   width: 18px;
@@ -115,26 +91,16 @@ svg {
   stroke-linejoin: miter;
 }
 
-dialog {
-  background: var(--surface);
-  color: var(--fg);
-  border: var(--b) solid var(--border);
-  padding: 16px;
-  min-width: 280px;
-}
-
-/* Positioned and dimmed by hand rather than via the UA modal styles and
-   ::backdrop, which Servo doesn't render: a viewport-sized shadow is the dimmer. */
+/* cabin's dialog card (same as the site's modals: top edge where a 700px card would sit),
+   dimmed by hand: Servo renders neither the UA modal styles nor ::backdrop, so a
+   viewport-sized shadow is the dimmer. */
 dialog[open] {
   position: fixed;
   inset: 0;
-  margin: auto;
-  width: fit-content;
   height: fit-content;
-  max-width: calc(100% - 32px);
-  max-height: calc(100% - 32px);
   z-index: 100;
-  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
+  padding: var(--l);
+  box-shadow: 0 0 0 100vmax var(--frost);
 }
 
 dialog::backdrop {
@@ -145,36 +111,34 @@ dialog input {
   width: 100%;
 }
 
-/* One even gap between dialog children via flex gap (not per-element margins),
-   so a hidden button contributes no space and the dialog's 16px padding stays
-   symmetric on every side, both on desktop and mobile. */
+/* flex gap, not margins: a hidden button adds no space */
 dialog form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--m);
   margin: 0;
 }
 
-/* topbar — always visible, shows the active plan name centered */
+/* top bar: plan name (desktop: centered, inert) */
 #topbar {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 12px 16px;
-  height: 56px;
-  position: relative;
-  background: var(--surface);
-  border-bottom: var(--b) solid var(--border);
+  gap: var(--s);
+  height: var(--bar);
+  padding: 0 var(--l);
+  background: var(--dark2);
+  border-bottom: var(--b) solid var(--dark3);
 }
 
 #m-palette {
-  background: transparent;
+  background: none;
   border: none;
   padding: 0;
   font-weight: 700;
   font-size: 28px;
   cursor: default;
-  color: var(--accent);
+  color: var(--blue2);
 }
 
 @media (max-width: 400px) {
@@ -183,45 +147,17 @@ dialog form {
   }
 }
 
-body.touch #m-palette {
-  padding: 4px 10px;
-  cursor: pointer;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Mobile: plan name left, action icons right-aligned in the same bar. */
-body.touch #topbar {
-  justify-content: flex-start;
-  gap: 6px;
-}
-
-body.touch #actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
-/* Soft keyboard up (editing): the board needs the room. */
-body.touch[data-mode="insert"] #topbar {
-  display: none;
-}
-
 /* board */
 #board {
-  height: calc(100vh - 56px);
+  height: calc(100vh - var(--bar));
   overflow-x: auto;
   overflow-y: hidden;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
-  /* Keeps the first/last list off the viewport edge for any scroll that lands
-     on it — native wheel/trackpad as well as keyboard selection. */
-  scroll-padding-inline: 16px;
+  gap: var(--l);
+  padding: var(--l);
+  /* keeps the first/last list off the viewport edge for any scroll landing on it */
+  scroll-padding-inline: var(--l);
   outline: none;
 }
 
@@ -232,44 +168,35 @@ body.dragging-scroll .entries {
 }
 
 .list {
+  position: relative;
   flex: 0 0 350px;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: var(--b) solid var(--border);
-  max-height: calc(100vh - 88px);
+  background: var(--dark2);
+  border: var(--b) solid var(--dark3);
+  max-height: calc(100vh - var(--bar) - 2 * var(--l));
   overflow: hidden;
 }
 
 .list[data-selected] {
-  border-color: var(--accent);
+  border-color: var(--blue2);
 }
 
-.list[data-list-selected] .list-name {
-  background: var(--dark3);
-}
-
-/* When the first entry is selected, the header's bottom border becomes the top
-   edge of that entry's selection outline. */
-.list[data-first-selected] .list-name {
-  border-bottom-color: var(--accent);
-}
-
-.list-name {
-  padding: 10px 14px;
-  border-bottom: var(--b) solid var(--border);
-  transition: border-bottom-color 0.15s var(--ease);
-  font-weight: 700;
-  font-size: 22px;
-  /* Long-press to drag a list would otherwise select the name text on touch. */
+/* Rows (header + entries) share one padding, so text lines up and the mobile
+   buttons can be centered on any row (see .list-add). */
+.list-name,
+.entry {
+  padding: var(--m);
+  /* long-press drags; it must not select text (fields re-enable below) */
   user-select: none;
   -webkit-user-select: none;
 }
 
-.list-name input {
-  width: 100%;
-  user-select: text;
-  -webkit-user-select: text;
+.list-name {
+  border-bottom: var(--b) solid var(--dark3);
+  transition: border-bottom-color 0.15s var(--ease);
+  font-weight: 700;
+  font-size: 22px;
 }
 
 .list-name:empty::after {
@@ -277,70 +204,67 @@ body.dragging-scroll .entries {
   color: var(--light3);
 }
 
+/* cabin's glyph bloom stays on headings and chrome; per-glyph blurred shadows on
+   entries are the most expensive paint while scrolling/dragging. */
 .entries {
+  text-shadow: none;
   list-style: none;
   margin: 0;
   padding: 0;
-  min-height: 4px;
+  min-height: var(--s);
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .entry {
-  padding: 10px;
   word-break: break-word;
   white-space: pre-wrap;
   cursor: pointer;
-  /* A drag begins with a long-press (touch) which would otherwise trigger the
-     browser's native text selection/caret on the entry text. Suppress it here;
-     selection is re-enabled on the edit input/textarea below. */
-  user-select: none;
-  -webkit-user-select: none;
 }
 
 .entry+.entry {
-  border-top: var(--b) solid var(--border);
+  border-top: var(--b) solid var(--dark3);
 }
 
-/* Dim only the text via an alpha color — not `opacity`, which would also fade
-   the separator's own top border and make the divider next to a selected
-   neighbour look darker than the others. */
+/* Alpha on the text color, not opacity (would fade the divider too). */
 .entry[data-sep] {
   font-style: italic;
   text-align: center;
-  color: rgba(216, 222, 233, 0.55);
-  /* --light3 (#d8dee9) at 55% */
+  color: color-mix(in srgb, var(--light3) 55%, transparent);
 }
 
 .entry[data-sep]+.entry {
   border-top: none;
 }
 
-.entry[data-todo] {
-  background: var(--blue3);
-  border-top-color: var(--blue3);
-  color: var(--light1);
-}
-
-/* The divider at the top of a selected/todo entry matches that entry's own
-   background, otherwise the gray separator bleeds into the color. */
+/* Fill states, each recoloring the divider above to match: selected dark3,
+   editing dark4, todo blue3 (cabin's .active), todo while editing blue2. */
+.list[data-list-selected] .list-name,
 .entry[data-selected] {
   background: var(--dark3);
   border-top-color: var(--dark3);
-  outline: var(--b) solid var(--accent);
 }
 
-/* todo overrides the selection background so it stays blue while selected */
-.entry[data-todo][data-selected] {
-  background: var(--blue3);
-  border-top-color: var(--blue3);
+.entry[data-selected] {
+  outline: var(--b) solid var(--blue2);
 }
 
-/* editing — lighten the background of the entry being edited */
+/* first entry selected: the header's bottom border is the outline's top edge */
+.list[data-first-selected] .list-name {
+  border-bottom-color: var(--blue2);
+}
+
+body[data-mode="insert"] .list[data-list-selected] .list-name,
 body[data-mode="insert"] .entry[data-selected] {
   background: var(--dark4);
   border-top-color: var(--dark4);
+}
+
+.entry[data-todo],
+.entry[data-todo][data-selected] {
+  background: var(--blue3);
+  border-top-color: var(--blue3);
 }
 
 body[data-mode="insert"] .entry[data-selected][data-todo] {
@@ -348,73 +272,62 @@ body[data-mode="insert"] .entry[data-selected][data-todo] {
   border-top-color: var(--blue2);
 }
 
-/* Touch: selection still exists internally (swipe targets, delete-list
-   fallback) but is only shown while editing — no lingering highlight after a
-   drag, swipe or commit. */
-body.touch:not([data-mode="insert"]) .list[data-selected] {
-  border-color: var(--border);
-}
-
-body.touch:not([data-mode="insert"]) .list[data-list-selected] .list-name {
-  background: none;
-}
-
+/* Touch: selection exists internally (swipe targets, delete-list fallback) but
+   only shows while editing. */
+body.touch:not([data-mode="insert"]) .list[data-selected],
 body.touch:not([data-mode="insert"]) .list[data-first-selected] .list-name {
-  border-bottom-color: var(--border);
+  border-color: var(--dark3);
+}
+
+body.touch:not([data-mode="insert"]) .list[data-list-selected] .list-name,
+body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
+  background: none;
+  border-top-color: var(--dark3);
 }
 
 body.touch:not([data-mode="insert"]) .entry[data-selected] {
-  background: none;
-  border-top-color: var(--border);
   outline: none;
 }
 
-body.touch:not([data-mode="insert"]) .entry[data-selected][data-todo] {
-  background: var(--blue3);
-  border-top-color: var(--blue3);
-}
-
+/* Edit fields: invisible boxes in the row's own font and wrap, so text stays put
+   when the field opens and closes; the row's fill shows the edit. */
+.list-name input,
 .entry textarea {
-  /* Block, not the default inline-block: an inline field sits on the text
-     baseline, leaving descender space under it that grows the entry's bottom. */
   display: block;
   width: 100%;
-  resize: none;
-  overflow: hidden;
-  /* Wrap exactly like the committed <li> (.entry) does, so the line the caret
-     sits on while typing is the same line it lands on after the commit. */
-  word-break: break-word;
-  white-space: pre-wrap;
-  border: none;
   padding: 0;
-  /* Re-enable text selection/caret while actually editing (user-select is
-     inherited, so the .entry rule above would otherwise disable it here too). */
+  border: none;
+  background: none;
+  font-weight: inherit;
   user-select: text;
   -webkit-user-select: text;
 }
 
-/* An entry's image: never wider than the list, never taller than a fraction of
-   the viewport, and never upscaled — so a large image is fit down to the column
-   and a small one keeps its size, centered either way. */
+.entry textarea {
+  resize: none;
+  overflow: hidden;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+/* An entry's image: fit to the column and 40vh, never upscaled, centered. */
 .entry img {
-  display: block;
-  margin: 8px auto 0;
-  max-width: 100%;
+  margin: var(--m) auto 0;
   max-height: 40vh;
   object-fit: contain;
   -webkit-user-drag: none;
 }
 
-/* Recorded size known (--w/--h, natural pixels): the same fit as above, worked
-   out before the bytes arrive, so a late image never moves anything. */
+/* Recorded size known (--w/--h, natural pixels): same fit worked out before the
+   bytes arrive, so a late image never moves anything. */
 .entry img.sized {
   width: min(100%, calc(var(--w) * 1px), calc(40vh * var(--w) / var(--h)));
-  height: auto;
   aspect-ratio: var(--w) / var(--h);
 }
 
 /* full-screen image preview */
 #img-view {
+  margin: 0;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
@@ -422,8 +335,7 @@ body.touch:not([data-mode="insert"]) .entry[data-selected][data-todo] {
   max-height: none;
   padding: 0;
   border: 0;
-  min-width: 0;
-  background: rgba(0, 0, 0, 0.82);
+  background: color-mix(in srgb, var(--dark1) 85%, transparent);
   box-shadow: none;
   overflow: hidden;
 }
@@ -433,20 +345,18 @@ body.touch:not([data-mode="insert"]) .entry[data-selected][data-todo] {
   flex-direction: column;
 }
 
-/* The image is sized by its own box rather than stretched to fill, so the empty
-   space around it belongs to the wrapper — which lets the close handler tell a
-   tap on the picture apart from a tap beside it. */
+/* The image sizes itself, so the space around it belongs to the wrapper: lets
+   the close handler tell a tap on the picture from a tap beside it. */
 #img-view-wrap {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px;
+  padding: var(--l);
 }
 
 #img-view-img {
-  max-width: 100%;
   max-height: 100%;
   object-fit: contain;
 }
@@ -472,21 +382,18 @@ body[data-view="single"] #board>.list[data-active] {
 
 /* A drag started in single view reveals every list until the drop (see
    attachSortables). The padding is the empty space flanking a centred list, so
-   every list — the first and last included — can scroll to the centre, and the
-   grabbed one stays put. Left-aligned and scrollable, since a centred flex row
-   that overflows can't be scrolled to its start. */
+   every list can scroll to the centre and the grabbed one stays put. */
 body.dragging[data-view="single"] #board {
   justify-content: flex-start;
   overflow-x: auto;
-  padding-inline: calc(50% - min(175px, 50vw - 16px));
+  padding-inline: calc(50% - min(175px, 50vw - var(--l)));
 }
 
 body.dragging[data-view="single"] #board>.list {
   display: flex;
 }
 
-/* renderDots() sets `hidden` with fewer than two lists; without the :not() this
-   rule would override it and keep reserving the row at the bottom. */
+/* :not([hidden]): renderDots() hides them with fewer than two lists */
 body[data-view="single"] #dots:not([hidden]) {
   display: flex;
 }
@@ -497,229 +404,23 @@ body[data-view="multi"] #dots {
 
 #dots {
   position: fixed;
-  bottom: 4px;
+  bottom: var(--s);
   left: 0;
   right: 0;
   justify-content: center;
-  gap: 6px;
+  gap: var(--s);
 }
 
 #dots span {
-  width: 8px;
-  height: 8px;
+  width: var(--m);
+  height: var(--m);
   background: var(--dark3);
 }
 
 #dots span[data-active] {
-  background: var(--accent);
+  background: var(--blue2);
 }
 
-/* default (desktop): hide mobile-only chrome */
-#actions,
-.list-add,
-.list-del,
-#img-actions,
-.confirm-btn {
-  display: none;
-}
-
-/* mobile (body.touch is set by JS using matchMedia OR a mobile UA) */
-body.touch {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
-}
-
-/* Buttons and tappable list items act on pointerdown (see setupTouch/fastTap),
-   so skip any double-tap-zoom wait — the handler is the feedback now, and it
-   fires the instant the element is pressed. */
-body.touch button,
-body.touch #palette-list li {
-  touch-action: manipulation;
-}
-
-/* A long-press would select the modal's own chrome text, so make the chrome
-   unselectable — only the actual text fields stay selectable. */
-body.touch dialog {
-  user-select: none;
-}
-
-body.touch dialog input,
-body.touch dialog textarea {
-  user-select: text;
-}
-
-/* Thumb reach: modals sit at the bottom of the screen on touch, not centred.
-   The full-screen image preview keeps its own layout. */
-body.touch dialog[open]:not(#img-view) {
-  margin: auto auto calc(16px + env(safe-area-inset-bottom));
-}
-
-body.touch #topbar,
-body.touch #dots {
-  flex: 0 0 auto;
-}
-
-body.touch #board {
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-}
-
-/* Mobile: plan name bar sits at the bottom of the page. */
-body.touch #board { order: 1; }
-body.touch #dots { order: 2; }
-body.touch #topbar {
-  order: 3;
-  border-bottom: none;
-  border-top: var(--b) solid var(--border);
-  /* 56px below the border line, buttons centered in it. */
-  height: calc(56px + var(--b));
-  padding-block: 0;
-}
-
-/* Phones only ever show one column, so multi view buys nothing there. */
-@media (max-width: 600px) {
-  body.touch #actions #m-view {
-    display: none;
-  }
-}
-
-/* Empty strip under the list to start list-switching swipes on (swipes
-   starting on entries act on the entry instead). Dropped while the keyboard
-   is up, and when the plan has a single list (no dots = nothing to swipe to). */
-body.touch:not([data-mode="insert"]):has(#dots:not([hidden])) #board {
-  padding-bottom: 96px;
-}
-
-/* Per-list mobile buttons (render()): "+" bottom-right adds an entry at the
-   top; an empty list shows trash over the header in its place. Both hidden
-   while editing. Each is centered on the row it overlays: the button takes
-   that row's font, so 1lh is the row's line height (rows = 10px padding
-   top and bottom + one line). */
-.list {
-  position: relative;
-}
-
-body.touch:not([data-mode="insert"]) .list:not([data-empty]) .list-add,
-body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
-  display: grid;
-}
-
-.list-add,
-.list-del {
-  position: absolute;
-  right: 6px;
-  z-index: 1;
-  place-items: center;
-  width: var(--btn);
-  height: var(--btn);
-  padding: 0;
-  background: var(--surface);
-}
-
-.list-add {
-  bottom: calc((20px + 1lh - var(--btn)) / 2);
-}
-
-.list-del {
-  font-weight: 700;
-  font-size: 22px;
-  top: calc((20px + 1lh - var(--btn)) / 2);
-}
-
-/* Entries swipe sideways (setupTouch): the browser only pans vertically on
-   them, and the moved entry must not scroll its list horizontally. */
-body.touch .entry {
-  touch-action: pan-y;
-}
-
-body.touch .entries {
-  overflow-x: hidden;
-}
-
-/* The preview covers #actions, so it carries its own copy of the bottom bar —
-   same shape, image-specific buttons. */
-body.touch #img-actions {
-  display: flex;
-  flex: 0 0 auto;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  height: 56px;
-  padding: 0 10px;
-  border-top: var(--b) solid var(--border);
-  background: var(--surface);
-}
-
-body.touch #actions button,
-body.touch #img-actions button {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 180px;
-  height: var(--btn);
-  font-size: 12px;
-  padding: 0 8px;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Icon buttons: fixed --btn squares, icon centered; text buttons share the rest. */
-body.touch #actions .icon {
-  flex: none;
-  width: var(--btn);
-  display: grid;
-  place-items: center;
-  padding: 0;
-}
-
-body.touch #actions button:disabled {
-  opacity: 0.35;
-}
-
-body.touch #dots {
-  position: static;
-  padding: 6px 0;
-}
-
-body.touch .list {
-  max-width: calc(100vw - 32px);
-  max-height: 100%;
-}
-
-body.touch .confirm-btn {
-  display: block;
-  width: 100%;
-  background: var(--blue3);
-  border-color: var(--blue3);
-  color: var(--light1);
-  padding: 10px;
-}
-
-body.touch #palette-input {
-  display: none;
-}
-
-/* Mobile "[New plan]": the search field comes back as the name field. */
-body.touch #palette[data-naming] #palette-input {
-  display: block;
-  width: 100%;
-}
-
-#palette[data-naming] #palette-list {
-  display: none;
-}
-
-/* confirm dialog — even padding on all sides, centered text on desktop */
-#confirm-text {
-  margin: 0;
-  text-align: center;
-}
-
-/* palette */
 #palette {
   max-height: 60vh;
 }
@@ -733,17 +434,27 @@ body.touch #palette[data-naming] #palette-input {
 }
 
 #palette-list li {
-  padding: 6px 8px;
+  padding: var(--s) var(--m);
   cursor: pointer;
 }
 
+/* cabin's .active look */
 #palette-list li[data-active] {
-  background: var(--dark3);
+  background: var(--blue3);
 }
 
 #palette-list li[data-default]::after {
   content: " ★";
   color: var(--light3);
+}
+
+#palette[data-naming] #palette-list {
+  display: none;
+}
+
+#confirm-text {
+  margin: 0;
+  text-align: center;
 }
 
 .sortable-ghost {
@@ -752,4 +463,195 @@ body.touch #palette[data-naming] #palette-input {
 
 .sortable-drag {
   background: var(--dark3);
+}
+
+/* ---- touch (body.touch: set by JS from matchMedia OR a mobile UA) ---- */
+
+/* no desktop buttons: chrome below exists on touch only */
+#actions,
+.list-add,
+.list-del,
+#img-actions,
+.confirm-btn {
+  display: none;
+}
+
+body.touch {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Buttons and palette rows act on pointerdown (fastTap): no double-tap-zoom wait. */
+body.touch button,
+body.touch #palette-list li {
+  touch-action: manipulation;
+}
+
+/* Long-press must not select modal chrome; fields stay selectable. */
+body.touch dialog {
+  user-select: none;
+}
+
+body.touch dialog input {
+  user-select: text;
+}
+
+/* Thumb reach: modals sit at the bottom (image preview keeps its own layout). */
+body.touch dialog[open]:not(#img-view) {
+  margin: auto auto calc(var(--l) + env(safe-area-inset-bottom));
+}
+
+body.touch #board {
+  order: 1;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+body.touch #dots {
+  order: 2;
+  flex: 0 0 auto;
+  position: static;
+  padding: var(--s) 0;
+}
+
+/* Bar at the bottom: plan name left, icons right; hidden while the keyboard is up. */
+body.touch #topbar {
+  order: 3;
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  border-bottom: none;
+  border-top: var(--b) solid var(--dark3);
+  height: calc(var(--bar) + var(--b));
+}
+
+body.touch[data-mode="insert"] #topbar {
+  display: none;
+}
+
+body.touch #m-palette {
+  padding: var(--s) var(--m);
+  cursor: pointer;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.touch #actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s);
+  margin-left: auto;
+}
+
+/* Phones only ever show one column, so multi view buys nothing there. */
+@media (max-width: 600px) {
+  body.touch #actions #m-view {
+    display: none;
+  }
+}
+
+/* Empty strip under the list to start list-switching swipes on; dropped while
+   editing and with a single list (no dots = nothing to swipe to). */
+body.touch:not([data-mode="insert"]):has(#dots:not([hidden])) #board {
+  padding-bottom: 96px;
+}
+
+/* Per-list buttons (render()): "+" bottom-right adds an entry at the top; an
+   empty list shows trash over the header instead. Centered on the row they
+   overlay: the button takes that row's font, so a row = 2 * --m + 1lh. */
+body.touch:not([data-mode="insert"]) .list:not([data-empty]) .list-add,
+body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
+  display: grid;
+}
+
+.list-add,
+.list-del {
+  position: absolute;
+  right: var(--m);
+  z-index: 1;
+  place-items: center;
+  width: var(--btn);
+  height: var(--btn);
+  padding: 0;
+  background: var(--dark2);
+}
+
+.list-add {
+  bottom: calc((2 * var(--m) + 1lh - var(--btn)) / 2);
+}
+
+.list-del {
+  font-weight: 700;
+  font-size: 22px;
+  top: calc((2 * var(--m) + 1lh - var(--btn)) / 2);
+}
+
+/* Entries swipe sideways (setupTouch): browser pans vertically only. */
+body.touch .entry {
+  touch-action: pan-y;
+}
+
+body.touch .entries {
+  overflow-x: hidden;
+}
+
+body.touch .list {
+  max-width: calc(100vw - 2 * var(--l));
+  max-height: 100%;
+}
+
+/* The preview covers #actions, so it carries its own copy of the bottom bar. */
+body.touch #img-actions {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s);
+  height: var(--bar);
+  padding: 0 var(--m);
+  border-top: var(--b) solid var(--dark3);
+  background: var(--dark2);
+}
+
+body.touch #actions button,
+body.touch #img-actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 180px;
+  height: var(--btn);
+  font-size: 12px;
+  padding: 0 var(--m);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* icon buttons: fixed --btn squares, icon centered */
+body.touch #actions .icon {
+  flex: none;
+  width: var(--btn);
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+/* cabin's .active look */
+body.touch .confirm-btn {
+  display: block;
+  width: 100%;
+  background: var(--blue3);
+  border-color: var(--blue3);
+}
+
+body.touch #palette-input {
+  display: none;
+}
+
+/* Mobile "[New plan]": the search field comes back as the name field. */
+body.touch #palette[data-naming] #palette-input {
+  display: block;
 }
