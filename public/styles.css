@@ -11,11 +11,6 @@
   --bar: 56px;
 }
 
-html,
-body {
-  height: 100%;
-}
-
 /* cabin paints html and body in different colors, so body's background stops
    propagating to the canvas and paints over the z-index:-1 .bg image. One color,
    on the root only. */
@@ -32,8 +27,10 @@ body:not(.ready) > :not(.bg) {
 body {
   background: none;
   font-size: 21px;
-  /* cabin's 1.5 is for prose; board rows stay tight */
-  line-height: normal;
+  /* cabin's 1.5 is for prose; board rows stay tight. Whole pixels (Sora's
+     `normal` is 1.26 = 26.46px): an edit field is sized from scrollHeight, an
+     integer, so a fractional line would shrink the row when it opens. */
+  line-height: 26px;
   overflow: hidden;
 }
 
@@ -88,7 +85,6 @@ svg {
   stroke: currentColor;
   stroke-width: 3;
   stroke-linecap: square;
-  stroke-linejoin: miter;
 }
 
 /* cabin's dialog card (same as the site's modals: top edge where a 700px card would sit),
@@ -192,11 +188,18 @@ body.dragging-scroll .entries {
   -webkit-user-select: none;
 }
 
+/* .list-del takes the header's font so its 1lh is the header row's */
+.list-name,
+.list-del {
+  font-weight: 700;
+  font-size: 22px;
+  /* whole pixels, see body */
+  line-height: 28px;
+}
+
 .list-name {
   border-bottom: var(--b) solid var(--dark3);
   transition: border-bottom-color 0.15s var(--ease);
-  font-weight: 700;
-  font-size: 22px;
 }
 
 .list-name:empty::after {
@@ -261,8 +264,7 @@ body[data-mode="insert"] .entry[data-selected] {
   border-top-color: var(--dark4);
 }
 
-.entry[data-todo],
-.entry[data-todo][data-selected] {
+.entry[data-todo] {
   background: var(--blue3);
   border-top-color: var(--blue3);
 }
@@ -289,16 +291,19 @@ body.touch:not([data-mode="insert"]) .entry[data-selected] {
   outline: none;
 }
 
-/* Edit fields: invisible boxes in the row's own font and wrap, so text stays put
-   when the field opens and closes; the row's fill shows the edit. */
+/* Edit fields: invisible boxes in the row's own font, line height and wrap
+   (cabin's font: inherit; word-break inherits; textarea is pre-wrap by UA), so
+   text and row size stay put when the field opens and closes; the row's fill
+   shows the edit. margin: Firefox gives fields 1px block margins. */
 .list-name input,
 .entry textarea {
   display: block;
   width: 100%;
+  margin: 0;
   padding: 0;
   border: none;
   background: none;
-  font-weight: inherit;
+  text-align: inherit;
   user-select: text;
   -webkit-user-select: text;
 }
@@ -306,8 +311,6 @@ body.touch:not([data-mode="insert"]) .entry[data-selected] {
 .entry textarea {
   resize: none;
   overflow: hidden;
-  word-break: break-word;
-  white-space: pre-wrap;
 }
 
 /* An entry's image: fit to the column and 40vh, never upscaled, centered. */
@@ -393,16 +396,13 @@ body.dragging[data-view="single"] #board>.list {
   display: flex;
 }
 
-/* :not([hidden]): renderDots() hides them with fewer than two lists */
+/* single view only; :not([hidden]): renderDots() hides them with fewer than two lists */
 body[data-view="single"] #dots:not([hidden]) {
   display: flex;
 }
 
-body[data-view="multi"] #dots {
-  display: none;
-}
-
 #dots {
+  display: none;
   position: fixed;
   bottom: var(--s);
   left: 0;
@@ -585,8 +585,6 @@ body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
 }
 
 .list-del {
-  font-weight: 700;
-  font-size: 22px;
   top: calc((2 * var(--m) + 1lh - var(--btn)) / 2);
 }
 
@@ -617,7 +615,6 @@ body.touch #img-actions {
   background: var(--dark2);
 }
 
-body.touch #actions button,
 body.touch #img-actions button {
   flex: 1 1 0;
   min-width: 0;
@@ -631,11 +628,12 @@ body.touch #img-actions button {
 }
 
 /* icon buttons: fixed --btn squares, icon centered */
-body.touch #actions .icon {
+#actions button {
   flex: none;
-  width: var(--btn);
   display: grid;
   place-items: center;
+  width: var(--btn);
+  height: var(--btn);
   padding: 0;
 }
 
