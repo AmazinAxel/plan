@@ -29,8 +29,9 @@ body {
   font-size: 21px;
   /* cabin's 1.5 is for prose; board rows stay tight. Whole pixels (Sora's
      `normal` is 1.26 = 26.46px): an edit field is sized from scrollHeight, an
-     integer, so a fractional line would shrink the row when it opens. */
-  line-height: 26px;
+     integer, so a fractional line would shrink the row when it opens. At least
+     `normal`: Servo clamps a textarea's lines up to it, so less drifts the text. */
+  line-height: 27px;
   overflow: hidden;
 }
 
@@ -237,31 +238,21 @@ body.dragging-scroll .entries {
   color: color-mix(in srgb, var(--light3) 55%, transparent);
 }
 
+/* invisible, not removed: a selection next to a separator still has its line */
 .entry[data-sep]+.entry {
-  border-top: none;
+  border-top-color: transparent;
 }
 
-/* Fill states, each recoloring the divider above to match: selected dark3,
-   editing dark4, todo blue3 (cabin's .active), todo while editing blue2. */
+/* Fills: selected dark3, editing dark4, todo blue3 (cabin's .active, divider
+   above recolored to match), todo while editing blue2. */
 .list[data-list-selected] .list-name,
 .entry[data-selected] {
   background: var(--dark3);
-  border-top-color: var(--dark3);
-}
-
-.entry[data-selected] {
-  outline: var(--b) solid var(--blue2);
-}
-
-/* first entry selected: the header's bottom border is the outline's top edge */
-.list[data-first-selected] .list-name {
-  border-bottom-color: var(--blue2);
 }
 
 body[data-mode="insert"] .list[data-list-selected] .list-name,
 body[data-mode="insert"] .entry[data-selected] {
   background: var(--dark4);
-  border-top-color: var(--dark4);
 }
 
 .entry[data-todo] {
@@ -271,7 +262,18 @@ body[data-mode="insert"] .entry[data-selected] {
 
 body[data-mode="insert"] .entry[data-selected][data-todo] {
   background: var(--blue2);
+}
+
+/* Selection frame = existing lines turned blue, so each edge sits exactly where
+   that line always is: the list border (sides; bottom of the last entry), the
+   divider above (header border for the first entry) and the one below. Touch
+   shows it only while editing. */
+body:is(:not(.touch), [data-mode="insert"]) :is(.entry[data-selected], .entry[data-selected]+.entry) {
   border-top-color: var(--blue2);
+}
+
+.list[data-first-selected] .list-name {
+  border-bottom-color: var(--blue2);
 }
 
 /* Touch: selection exists internally (swipe targets, delete-list fallback) but
@@ -284,11 +286,6 @@ body.touch:not([data-mode="insert"]) .list[data-first-selected] .list-name {
 body.touch:not([data-mode="insert"]) .list[data-list-selected] .list-name,
 body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
   background: none;
-  border-top-color: var(--dark3);
-}
-
-body.touch:not([data-mode="insert"]) .entry[data-selected] {
-  outline: none;
 }
 
 /* Edit fields: invisible boxes in the row's own font, line height and wrap

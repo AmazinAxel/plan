@@ -458,32 +458,27 @@ function caretOffsetFromPoint(x, y, entryEl) {
   if (node && node.nodeType === Node.TEXT_NODE && entryEl.contains(node)) return offset;
 
   // WebKit (mobile Safari) returns null for a point inside an element with
-  // user-select:none — which every .entry is — so the native hit-test above
-  // always fails on touch and the caller falls back to end-of-text. Recover by
-  // measuring the text node's per-character rects and picking the caret gap
-  // nearest the tap. Works regardless of user-select.
+  // user-select:none (every .entry), and Servo has neither hit-test and gives
+  // text ranges no rects. Element boxes work everywhere: wrap each character in
+  // a span (same line breaks), pick the caret gap nearest the point, put the
+  // text node back. One layout; editEntry empties the row right after anyway.
   const text = entryEl.firstChild;
   if (!text || text.nodeType !== Node.TEXT_NODE || !text.textContent) return null;
-  const range = document.createRange();
-  const len = text.textContent.length;
-  // Servo has neither hit-test above and answers this with whole-element boxes
-  // instead of glyph boxes; skipping anything no glyph could be leaves no
-  // match there, so the caret falls back to the end rather than the start.
-  const half = entryEl.clientWidth / 2;
-  let best = null, bestDist = Infinity;
-  for (let i = 0; i < len; i++) {
-    range.setStart(text, i);
-    range.setEnd(text, i + 1);
-    for (const r of range.getClientRects()) {
-      if (r.width > half) continue;
-      // Heavily penalise rects on other wrapped lines so the tap stays on its row.
-      const offLine = (y < r.top || y > r.bottom) ? 1e6 : 0;
-      const dLeft = Math.abs(x - r.left) + offLine;   // caret before this char
-      const dRight = Math.abs(x - r.right) + offLine;  // caret after this char
-      if (dLeft < bestDist) { bestDist = dLeft; best = i; }
-      if (dRight < bestDist) { bestDist = dRight; best = i + 1; }
-    }
+  const spans = [...text.textContent].map((ch) => Object.assign(document.createElement("span"), { textContent: ch }));
+  text.replaceWith(...spans);
+  let best = null, bestDist = Infinity, at = 0;
+  for (const sp of spans) {
+    const r = sp.getBoundingClientRect();
+    // Heavily penalise boxes on other wrapped lines so the tap stays on its row.
+    const offLine = (y < r.top || y > r.bottom) ? 1e6 : 0;
+    const dLeft = Math.abs(x - r.left) + offLine;   // caret before this char
+    const dRight = Math.abs(x - r.right) + offLine;  // caret after this char
+    if (dLeft < bestDist) { bestDist = dLeft; best = at; }
+    at += sp.textContent.length; // UTF-16 offset: astral chars are 2 units
+    if (dRight < bestDist) { bestDist = dRight; best = at; }
   }
+  spans[0].before(text);
+  for (const sp of spans) sp.remove();
   return best;
 }
 
