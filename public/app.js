@@ -579,7 +579,12 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
     const iRect = input.getBoundingClientRect();
     const y = iRect.top - uRect.top;
     let target;
-    if (iRect.height <= ul.clientHeight - 2 * EDGE_PAD) target = ul.scrollTop + y - (ul.clientHeight - iRect.height) / 2;
+    // Centered case measures the row, not the field: same box (and rounding) as
+    // scrollSelectionIntoView, so opening an already-centered entry scrolls 0px.
+    // Centering the field instead put the target 0.5px off (padding + top
+    // divider), which Servo's integer scrollTop turned into a 1px jump.
+    const rRect = it.getBoundingClientRect();
+    if (iRect.height <= ul.clientHeight - 2 * EDGE_PAD) target = Math.round(ul.scrollTop + (rRect.top - uRect.top) - ul.clientHeight / 2 + rRect.height / 2);
     else if (input.selectionEnd > input.value.length / 2) target = ul.scrollTop + y + iRect.height + EDGE_PAD - ul.clientHeight;
     else target = ul.scrollTop + y - EDGE_PAD;
     target = Math.max(0, Math.min(ul.scrollHeight - ul.clientHeight, target));
@@ -870,7 +875,7 @@ function scrollSelectionIntoView() {
     const eRect = sel.getBoundingClientRect();
     const target = scroller.scrollTop + (eRect.top - sRect.top) - (scroller.clientHeight / 2) + (eRect.height / 2);
     const max = scroller.scrollHeight - scroller.clientHeight;
-    top = Math.max(0, Math.min(max, target));
+    top = Math.max(0, Math.min(max, Math.round(target))); // rounded like follow() in editEntry
     if (Math.abs(top - scroller.scrollTop) < 1) top = undefined;
   }
   if (left !== undefined) board.scrollLeft = left;
