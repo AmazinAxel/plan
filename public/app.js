@@ -490,7 +490,7 @@ function keepFocusOnTabSwitch(input) {
     e.stopImmediatePropagation();
     const onFocus = () => {
       window.removeEventListener("focus", onFocus);
-      if (body.dataset.mode === "insert") input.focus();
+      if (body.dataset.mode === "insert") input.focus({ preventScroll: true });
     };
     window.addEventListener("focus", onFocus);
   };
@@ -512,7 +512,7 @@ function editList(listIndex, isNew = false, newPlan = false) {
   const input = document.createElement("input");
   input.value = list.name;
   nameEl.appendChild(input);
-  input.focus();
+  input.focus({ preventScroll: true });
   input.setSelectionRange(input.value.length, input.value.length);
   const stopKeep = keepFocusOnTabSwitch(input);
   // Only flow into entry creation when the name was committed with Enter
@@ -592,7 +592,7 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
   input.addEventListener("input", () => { if (resize()) relayout(it.parentNode); syncSep(); follow(); });
   resize();
   syncSep();
-  input.focus();
+  input.focus({ preventScroll: true });
   const caret = caretPos ?? input.value.length;
   input.setSelectionRange(caret, caret);
   follow();
