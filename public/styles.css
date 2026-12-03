@@ -3,8 +3,6 @@
    This sheet uses those tokens directly (no aliases, no raw colors or spacing) and
    only adds what a full-screen board needs. Rules: AGENTS.md "Styling". */
 :root {
-  /* Nord Polar Night 3: cabin skips it; the step between dark2 (surface) and dark4 (edit) */
-  --dark3: #434c5e;
   /* outer size of every mobile chrome button */
   --btn: 40px;
   /* top bar height (border excluded) */
@@ -57,19 +55,6 @@ body {
 
 @keyframes bg-out {
   to { background-color: transparent; }
-}
-
-/* Fields show focus by their surroundings (edit background, open dialog). :focus,
-   not :focus-visible: WebKit/Servo draw their own black ring on plain :focus. */
-input:focus,
-textarea:focus {
-  outline: none;
-}
-
-/* cabin outlines buttons on hover: sticks after every tap on touch. Keyboard
-   focus keeps its ring. */
-button:hover:not(:focus-visible) {
-  outline: none;
 }
 
 #palette-list,
@@ -306,7 +291,6 @@ body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
 }
 
 .entry textarea {
-  resize: none;
   overflow: hidden;
 }
 
@@ -634,12 +618,10 @@ body.touch #img-actions button {
   padding: 0;
 }
 
-/* cabin's .active look */
+/* cabin .active (class in index.html), full width */
 body.touch .confirm-btn {
   display: block;
   width: 100%;
-  background: var(--blue3);
-  border-color: var(--blue3);
 }
 
 body.touch #palette-input {

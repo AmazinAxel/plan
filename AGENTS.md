@@ -145,13 +145,13 @@ Detected via `matchMedia("(hover: none) and (pointer: coarse)")` OR mobile UA re
 ## Styling (`public/styles.css`)
 - Base look from `https://amazinaxel.com/css/cabin.css`, linked `crossorigin` (shares font preload's connection). CSP `style-src`/`font-src` allow amazinaxel.com. Headers = Sora 700.
 - Rules (keep consistent with amazinaxel.com):
-  - Colors = cabin tokens only (`--dark1..4`, `--light1..3`, `--blue1..4`, aurora, `--frost`). `styles.css` adds only `--dark3` (Nord nord2, cabin lacks it), `--btn` (40px), `--bar` (56px). No aliases, no hex/rgba literals; alpha via `color-mix(in srgb, var(--x) N%, transparent)`.
+  - Colors = cabin tokens only (`--dark1..4`, `--light1`/`--light3`, `--blue1..3`, `--red`/`--yellow`/`--green`/`--purple`, `--frost`, `--edge`). `styles.css` adds only `--btn` (40px), `--bar` (56px). No aliases, no hex/rgba literals; alpha via `color-mix(in srgb, var(--x) N%, transparent)`.
   - Spacing = `--s` 4 / `--m` 8 / `--l` 16 only. Borders = `var(--b) solid`. No `border-radius`, square line caps.
   - Tones: page `--dark1`; surface (lists, bars) `--dark2`; borders/dividers + selected fill `--dark3`; editing fill `--dark4`; focus/selection outline, accent text `--blue2`; active/primary (todo, palette row, confirm) `--blue3` (cabin `.active`).
   - Controls keep cabin defaults (glass fill, `--dark4` border, `--m` padding, 500-weight buttons, 0.5 disabled). Edit fields inside rows (`.list-name input`, `.entry textarea`) are invisible (no border/padding/background): row fill shows edit, text never moves.
   - Dialogs = cabin card, same as `~/Projects/site` modals (`--dark1`, `--blue3` border, 500px, top-anchored, `--l` padding, `--m` gap); dimmed by `--frost` box-shadow (Servo lacks `::backdrop`/modal UA styles). Touch: bottom-anchored (thumb reach).
-  - Focus: fields `:focus { outline: none }` (`:focus`, not `:focus-visible`: WebKit/Servo draw a black ring otherwise). Buttons keep cabin's keyboard ring, no hover ring.
-  - Overrides of cabin only where the board needs them: html/body background split (hid `.bg`), 1.5 line-height, glyph bloom on `.entries` (paint cost), hover ring.
+  - Focus: all from cabin. Fields `:focus { outline: none }` (`:focus`, not `:focus-visible`: WebKit/Servo draw a black ring otherwise); buttons keep the keyboard ring; hover ring only under `(hover: hover)`, so taps never leave it on.
+  - Overrides of cabin only where the board needs them: html/body background split (hid `.bg`), 1.5 line-height, glyph bloom on `.entries` (paint cost).
 - No desktop buttons: `#actions`, `.list-add`/`.list-del`, `#img-actions`, `.confirm-btn` `display: none` unless `body.touch`. Top bar = exception (shown, inert on desktop). Adding a desktop button = wrong; bind a key.
 
 ## Invariants
