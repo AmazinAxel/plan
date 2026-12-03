@@ -286,6 +286,8 @@ body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
   border: none;
   background: none;
   text-align: inherit;
+  /* cabin sets fields to line-height: normal (Sora 1.26 ≠ the board's 27px) */
+  line-height: inherit;
   user-select: text;
   -webkit-user-select: text;
 }
