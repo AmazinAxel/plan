@@ -3,7 +3,7 @@
 ## Stack
 - Bun server (`server.ts`, `Bun.serve`) over one SQLite file (`bun:sqlite`, `<dataDir>/plan.db`: data blob, entry images, backups); serves static build from `dist/`.
 - No framework, no runtime deps (Bun built-ins only); `bun install` = typechecking only.
-- `build.ts` (Nix build + `bun run dev`) copies `public/` → `dist/`, minifies `app.js`/`styles.css`, strips HTML comments (sources stay heavily commented free). Edit `public/`, never `dist/` (gitignored).
+- `build.ts` (Nix build + `bun run dev`) copies `public/` → `dist/`, minifies `app.js`/`styles.css`, strips HTML comments, writes `.br` (q11) + `.gz` (l9) beside every text asset >1 KB (server never compresses statics) (sources stay heavily commented free). Edit `public/`, never `dist/` (gitignored).
 - `public/index.html` imports `public/app.js` as module; vendored `public/Sortable.min.js` loaded `async` (drag attaches on arrival, never delays first paint).
 - Listens `127.0.0.1:8787`; only setting `PLAN_DATA_DIR` (default `./data`). Blob cached in memory after first read (sole writer) → stop service before hand-editing `plan.db`. `bun run typecheck` after server changes.
 
@@ -35,7 +35,7 @@ Single JSON blob, one row of table `data`. Only `src/plan-store.ts` touches it. 
 
 No orphans, ever. Enforced server-side (client can't be trusted to report undo, lost 409, closed tab mid-upload):
 1. `reconcile` on every `PUT /api/data`: deletes `refs(current) \ refs(next)`. Every unreference (detach, entry/list/plan delete, undo, overwrite) is blob replacing blob → set diff catches all. Same transaction as write (`saveData` in `server.ts`).
-2. `sweep` hourly (timer in `server.ts` + once at startup): backstop for ids never reaching a blob (upload ok, then tab closed / save lost 409). Skips rows with `at` < 24 h. Grace generous on purpose: unreferenced from upload until save lands, indefinitely if client offline with pending write. Late collection costs nothing; collecting in-transit ref is unrecoverable.
+2. `sweep` event-driven (once at startup, then one timer firing when newest upload's 24 h grace ends; re-armed from startup for pre-restart uploads; idle server runs no timers): backstop for ids never reaching a blob (upload ok, then tab closed / save lost 409). Skips rows with `at` < 24 h. Grace generous on purpose: unreferenced from upload until save lands, indefinitely if client offline with pending write. Late collection costs nothing; collecting in-transit ref is unrecoverable.
 
 No "id exists?" check before committing a reference: client sets refs only after 201; `healBrokenImage` handles truly missing.
 
@@ -82,14 +82,14 @@ sudo systemctl start plan
 - Blob inlined as `<script id="boot" type="application/json">` (absent if read failed → client fetches `/api/data`, retry 3s).
 - `styles.css`/`app.js` linked `?v=<content hash>`, served `immutable`; shell + hashes computed once at startup → repeat loads download nothing, reuse compiled-code cache.
 - Preloads unsized images of active plan + background (fonts preloaded by `index.html`).
-- Response `no-store` (private data).
+- Response `no-store` (private data). Built + compressed (br q5 / gzip) once per data version (`pageCache`); `/api/data` GET same (`dataCache`). Bodies ≤1 KB sent raw.
 - Client keeps `body` children `visibility: hidden` until `reveal()` (render done, fonts loaded, unsized images decoded, cap 1.5s) → first frame = final layout.
-- Rest = files from `dist/` (`serveAsset`). `cacheControl()` marks fonts + `Sortable.min.js` `immutable` 1 year: rename file when replacing.
+- Rest = files from `dist/` (`serveAsset`). `cacheControl()` marks fonts + `Sortable.min.js` `immutable` 1 year: rename file when replacing. Precompressed `.br`/`.gz` served by `Accept-Encoding` (`Vary`).
 
 ## Client (`public/app.js`)
 Four concerns, in file order:
 1. State + persistence: `state.data` mirrors server. `save()` throttles one PUT per `SAVE_INTERVAL` (5s); `saveNow()` immediate for destructive (deletes, undo, images, background).
-2. Render: one `render()` reconciles `<main>` by list/entry id (`listEls`/`entryEls` maps; `_k`/`_f`/`_sel`/`_items` node caches) and touches only what changed; Sortables kept per element. Servo pays per DOM call + per reflow (full rebuild ≈ 10× slower there). Code that hollows out a node (editors) resets its `_k`. Servo keeps a stale `scrollHeight` when a non-last child of a scroller shrinks (blank strip below last entry): `relayout(ul)` flips a no-op style after entry content changes (render + live typing). Measure before writes, write after (`scrollSelectionIntoView`): one forced layout per action.
+2. Render: one `render()` reconciles `<main>` by list/entry id (`listEls`/`entryEls` maps; `_k`/`_f`/`_sel`/`_items` node caches) and touches only what changed; Sortables kept per element. Servo pays per DOM call + per reflow (full rebuild ≈ 10× slower there). Code that hollows out a node (editors) resets its `_k`. Servo keeps a stale `scrollHeight` when a non-last child of a scroller shrinks (blank strip below last entry): `relayout(ul)` flips a no-op style after entry content changes (render + live typing). Measure before writes, write after (`scrollSelectionIntoView`): one forced layout per action. Editor keystroke = one layout: grows from `scrollHeight`, `height: auto` only when value got shorter or separator style flipped; `follow` + `relayout` only on line-count change. `setDragEnabled` no-ops when unchanged. Plan switch parks old plan's list sections + entry rows + Sortables (`parked`/`parkedEntries`, scroll kept), reused on return; pruned to live ids each park. Single view stacks every list in one grid cell, inactive `visibility: hidden` (switch = paint only; never toggle `position`/`display` on lists: Gecko rebuilds boxes; skipped via `content-visibility: hidden` before `body.warm` and while `body.cold` = keyboard up (no switch possible) or just after a plan switch (`render()`); re-warmed in idle), not `display: none` → list switch = no rebuild, scroll kept. `imgFor` decodes on creation (no blank frame when shown). Memory traded for instant everywhere.
 3. Modes: `body.dataset.mode` = `"normal" | "insert" | "palette" | "confirm" | "image"` (background dialog reuses `palette`). Desktop key handler no-op outside `normal`.
    - Undo: `pushHistory()` deep-clones `state.data` + `selection` onto 5-deep stack before each mutation; `undo()` (Ctrl+Z, normal only) restores, pushing current onto `future`; `redo()` (Ctrl+Shift+Z) reverses. `pushHistory()` clears `future`. Restored snapshots keep live `state.data.version` (no 409). Abandoned creations pop their snapshot (no no-op undo). `applyRemote()` clears stack.
 4. Drag: SortableJS, groups `"lists"` (horizontal), `"entries"`. Cross-list in single view: drag flips to multi view for duration (`onStart` in `attachSortables`), back on drop. Own edge auto-scroll replaces Sortable's. Disabled while editing (text selection). Desktop single view cycles lists on 80px+ horizontal mouse drag over empty board.
@@ -120,19 +120,19 @@ Four concerns, in file order:
 ### Mobile
 Detected via `matchMedia("(hover: none) and (pointer: coarse)")` OR mobile UA regex; mirrored to `body.touch` (survives Firefox/Zen UA spoofing).
 - Default single view (also any window < 600px).
-- `#topbar` visible. Desktop: passive header with plan name, `#actions` hidden, `#m-palette` no handler. Mobile: bar at page bottom, hidden while editing (keyboard up); name left (opens palette), `#actions` icons right-aligned inside it; `#m-view` hidden ≤600px wide.
-- Board keeps 96px bottom padding (swipe area) except while editing.
+- `#topbar` visible. Desktop: passive header with plan name, `#actions` hidden, `#m-palette` no handler. Mobile: bar at page bottom, hidden while keyboard up (`body.kb`); name left (opens palette), `#actions` icons right-aligned inside it; `#m-view` hidden ≤600px wide.
+- Board keeps 96px bottom padding (swipe area, only with dots: `body[data-dots]` set by `renderDots`, no `:has()`) except while keyboard up; then only `--l`, dots inside it (as desktop).
 - Swipe-to-switch lists only in single view, only starting off entries; multi view scrolls naturally (no latching).
-- Entry swipe (normal mode): left deletes, right toggles todo, past 30% width. Selection unchanged: target passed to `deleteEntry`/`toggleTodo` explicitly (no select round-trip). Entry follows finger over `--blue2` strip (offset box-shadow). Latches on first move if horizontal; long-press drag aborts it.
+- Entry swipe (normal mode): left deletes, right toggles todo, past 30% width. Selection unchanged: target passed to `deleteEntry`/`toggleTodo` explicitly (no select round-trip). Entry follows finger over `--blue2` strip (`[data-swiping]` `::before`/`::after` on own layer; per move = transform only, width read at latch). Latches on first move if horizontal; long-press drag aborts it.
 - `#actions` starts with undo / redo icons (= Ctrl+Z / Ctrl+Shift+Z; commit open field first); `#m-redo` `disabled` (greyed) while `future` empty, synced in `render()`. Then new list, `#m-view` (two offset boxes).
 - No rounding anywhere (no `border-radius`, square line caps). Inline icons = `viewBox` + paths only; one global `svg` rule styles stroke. All chrome buttons `--btn` (40px) squares: bar icons, `#m-view`, per-list `.list-add`/`.list-del`.
-- Palette hides search input on mobile (`body.touch #palette-input { display: none }`); full tappable list.
+- Palette hides search input on mobile (`body.touch #palette-input { display: none }`); full tappable list, no row highlighted (keyboard cursor is desktop-only).
 - Confirm dialogs render `Confirm` button; hidden desktop (Enter → `form.requestSubmit()`).
 - Selection invisible on touch except in `insert` (CSS only; state still drives swipe/delete-list fallback).
 - Tap empty space → deselect (single: entry only; multi: both).
 - Touch while editing (`insert`): inside active field = caret/selection. Elsewhere commits; then: tap on entry/header in same list opens it at tapped spot (re-resolved by id via `editEntryById`/`editListById`, board re-rendered); tap elsewhere commits + deselects; touch that scrolled commits + deselects, opens nothing.
   - Can't decide at press (could be scroll start): `pointerdown` only arms (records point + same-list target while node live); `touchend`/`touchcancel` decides by travel (>10px = scroll). Committing on press re-renders mid-scroll (detached `<ul>`, list freezes, entry under finger opens). End listeners on `document` bubble phase → `board` swipe handler runs first, still sees `insert` (sideways-drifting scroll mustn't switch lists).
-  - Keyboard hidden (Android down key, no blur) = tap outside: `visualViewport` grows back ≥ full − 150px after keyboard seen during edit → commit + deselect.
+  - Soft keyboard (`setupTouch`, `visualViewport` resize, fires before paint): `body.kb` (keyboard up, not insert mode) drives keyboard layout, so open/commit change nothing until keyboard moves = one jump per transition. Same handler runs `editFollow` (entry editor scroll, touch = nearest + `EDGE_PAD`, not centered; matches `.entries` scroll-padding so browser focus-scroll agrees). `--fullh` = keyboard-down height; entry images + `.bg` size from it, not vh (`resizes-content` shrinks vh). Keyboard hidden (Android down key, no blur) = tap outside: first growth ≥ 150px over keyboard-up low while `insert` → commit + deselect same frame.
   - Tap `swallowNextClick()`s (trailing click vs detached node); scroll doesn't (no click; would eat next tap). Non-touch pointers fire no `touchend` → decide on press.
 - Nothing selected (`listIndex < 0`): delete-list removes last active list, toggle-view lands on it, via `resolvedListIndex()` (falls back to first). `state.lastListIndex` updated in `render()` when real list selected.
 - Tap entry: select + edit, caret at tap. Soft-keyboard Enter follows desktop Enter rule (first commits + stops, burst chains); Enter on blank commits nothing, stops. `chainable` flag through `newEntryBelow`/`editEntry` marks new-list flow (always chains, both platforms). New list name starts chain only if committed with Enter (`chainOnCommit` in `editList`); tap away just creates list. Chain ends on non-Enter blur (tap outside) → normal mode. Touch outside live field commits on lift (recovers to normal if `insert` with no focused field).
@@ -156,9 +156,10 @@ Detected via `matchMedia("(hover: none) and (pointer: coarse)")` OR mobile UA re
 
 ## Invariants
 - `Plan` plan always exists (server + client).
+- First paint renders only what's visible; `prewarm()` (idle slices after reveal) adds `body.warm` (lays out hidden lists), parks every other plan's lists + decodes their images, then preloads backgrounds. Touch-only nodes/listeners (list buttons, swipe, keyboard) never created on desktop; mouse drag-scroll never registered on touch.
 - One render path. Single view = CSS state, not code fork.
 - Routine saves ≤ one per `SAVE_INTERVAL` (5s); `saveNow()` (deletes, undo, images, background) immediate. `beforeunload` shows native prompt while write/upload pending.
-- No image row the blob doesn't ref. Server `reconcile` every write + periodic `sweep`; client never trusted to report deletions.
+- No image row the blob doesn't ref. Server `reconcile` every write + event-driven `sweep`; client never trusted to report deletions.
 
 ## Dev
 `bun run dev` → `http://127.0.0.1:8787`, data `./data/plan.db` (localhost = secure context).

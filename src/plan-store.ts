@@ -46,7 +46,8 @@ export function isDestructive(current: Data, next: Data): boolean {
 // week. Restoring is done by hand with sqlite3; see AGENTS.md.
 export function backupData(db: Database, data: Data): void {
   const now = Date.now();
-  db.query("INSERT OR REPLACE INTO backups (at, json) VALUES (?, ?)").run(now, JSON.stringify(data));
+  // The live blob's serialized form is already in hand: no re-stringify.
+  db.query("INSERT OR REPLACE INTO backups (at, json) VALUES (?, ?)").run(now, data === cache ? cacheJson : JSON.stringify(data));
   db.query("DELETE FROM backups WHERE at < ?").run(now - BACKUP_TTL_MS);
 }
 

@@ -151,9 +151,84 @@ const relayout = (ul) => { if (ul) ul.style.rowGap = ul.style.rowGap ? "" : "0px
 const listEls = new Map();
 const entryEls = new Map();
 
+// Lists of other plans, kept (nodes, entry rows, Sortable) after a plan switch
+// so switching back reuses them instead of rebuilding every row. Memory for
+// speed. Only lists that still exist are kept: a deleted one is dropped, and
+// every park prunes whatever the data no longer has.
+const parked = new Map();
+const parkedEntries = new Map();
+// `scrolls`: offsets render() read before touching the DOM (detaching drops them).
+function park(secs, scrolls) {
+  if (!secs.size) return;
+  const live = new Set();
+  for (const p of state.data.plans) for (const l of p.lists) { live.add(l.id); for (const e of l.entries) live.add(e.id); }
+  for (const id of parked.keys()) if (!live.has(id)) parked.delete(id);
+  for (const id of parkedEntries.keys()) if (!live.has(id)) parkedEntries.delete(id);
+  secs.forEach((sec, id) => {
+    sec.remove();
+    if (!live.has(id)) return;
+    sec._scroll = scrolls[id];
+    parked.set(id, sec);
+    for (const it of sec.lastChild._items ?? []) parkedEntries.set(it.dataset.entryId, it);
+  });
+}
+
+// A list's section: header, mobile buttons, scroller. Touch-only buttons are
+// never created on desktop (no nodes, no listeners). Between header and <ul>
+// so firstChild/lastChild stay the header and the scroller.
+function newSection(l) {
+  const el = document.createElement("section");
+  el.className = "list";
+  el.dataset.listId = l.id;
+  const name = document.createElement("div");
+  name.className = "list-name";
+  name.dataset.role = "list-name";
+  const ul = document.createElement("ul");
+  ul.className = "entries";
+  ul.dataset.listId = l.id;
+  el.append(name);
+  // Trash over the header while the list is empty, "+" bottom-right for a new
+  // entry at the top.
+  if (state.isTouch) el.append(
+    listButton("list-del", "Delete list", ICON_TRASH, () => deleteListById(l.id)),
+    listButton("list-add", "New entry", ICON_PLUS, () => newEntryAtTop(l.id)));
+  el.append(ul);
+  return el;
+}
+
+function newEntryNode(e) {
+  const it = document.createElement("li");
+  it.className = "entry";
+  it.dataset.entryId = e.id;
+  return it;
+}
+
+// Brings a row's content up to date; true when it changed (row may resize).
+function fillEntry(it, e) {
+  const k = `${e.text}\n${e.image}\n${e.imageSize}\n${e.todo}`;
+  if (it._k === k) return false;
+  it.textContent = e.text;
+  // Appended after the text, so `it.firstChild` stays the text node that
+  // caretOffsetFromPoint measures against.
+  if (e.image) it.appendChild(imgFor(e.image, e.imageSize));
+  it.toggleAttribute("data-sep", isSep(e.text));
+  it.toggleAttribute("data-todo", !!e.todo);
+  it._k = k;
+  return true;
+}
+
+let renderedPlanId = null;
+
 function render() {
   const plan = activePlan();
   if (!plan) { board.innerHTML = ""; listEls.clear(); entryEls.clear(); return; }
+  // Plan switch: its sections arrive prebuilt (parked, images decoded) but not
+  // laid out. Single view lays out only the visible list in the switching
+  // frame; the hidden ones go cold until idle, as with the keyboard.
+  if (plan.id !== renderedPlanId) {
+    if (renderedPlanId && body.dataset.view === "single") { body.classList.add("cold"); idle(uncold); }
+    renderedPlanId = plan.id;
+  }
 
   if (state.selection.listIndex >= plan.lists.length) state.selection.listIndex = Math.max(0, plan.lists.length - 1);
   const list = plan.lists[state.selection.listIndex];
@@ -179,25 +254,10 @@ function render() {
   const oldEntries = new Map(entryEls);
   listEls.clear(); entryEls.clear();
   plan.lists.forEach((l, li) => {
-    let el = oldLists.get(l.id);
+    let el = oldLists.get(l.id) ?? parked.get(l.id);
+    parked.delete(l.id);
     oldLists.delete(l.id);
-    if (!el) {
-      el = document.createElement("section");
-      el.className = "list";
-      el.dataset.listId = l.id;
-      const name = document.createElement("div");
-      name.className = "list-name";
-      name.dataset.role = "list-name";
-      const ul = document.createElement("ul");
-      ul.className = "entries";
-      ul.dataset.listId = l.id;
-      // Mobile-only (CSS): trash over the header while the list is empty, "+"
-      // bottom-right for a new entry at the top. Between header and <ul> so
-      // firstChild/lastChild stay the header and the scroller.
-      const del = listButton("list-del", "Delete list", ICON_TRASH, () => deleteListById(l.id));
-      const add = listButton("list-add", "New entry", ICON_PLUS, () => newEntryAtTop(l.id));
-      el.append(name, del, add, ul);
-    }
+    if (!el) el = newSection(l);
     listEls.set(l.id, el);
     const empty = !l.entries.length;
     if (el._e !== empty) { el.toggleAttribute("data-empty", empty); el._e = empty; }
@@ -216,24 +276,11 @@ function render() {
     const kids = ul._items ?? [];
     let same = kids.length === l.entries.length, resized = false;
     const items = l.entries.map((e, ei) => {
-      let it = oldEntries.get(e.id);
-      if (!it) {
-        it = document.createElement("li");
-        it.className = "entry";
-        it.dataset.entryId = e.id;
-      }
+      let it = oldEntries.get(e.id) ?? parkedEntries.get(e.id);
+      parkedEntries.delete(e.id);
+      if (!it) it = newEntryNode(e);
       entryEls.set(e.id, it);
-      const k = `${e.text}\n${e.image}\n${e.imageSize}\n${e.todo}`;
-      if (it._k !== k) {
-        it.textContent = e.text;
-        // Appended after the text, so `it.firstChild` stays the text node that
-        // caretOffsetFromPoint measures against.
-        if (e.image) it.appendChild(imgFor(e.image, e.imageSize));
-        it.toggleAttribute("data-sep", isSep(e.text));
-        it.toggleAttribute("data-todo", !!e.todo);
-        it._k = k;
-        resized = true;
-      }
+      if (fillEntry(it, e)) resized = true;
       const on = sel && ei === state.selection.entryIndex;
       if (it._sel !== on) { it.toggleAttribute("data-selected", on); it._sel = on; }
       if (kids[ei] !== it) same = false;
@@ -249,10 +296,11 @@ function render() {
     if (at !== el) {
       moved = true;
       board.insertBefore(el, at ?? null);
-      if (scrolls[l.id] != null) ul.scrollTop = scrolls[l.id];
+      const top = scrolls[l.id] ?? el._scroll;
+      if (top != null) ul.scrollTop = top;
     }
   });
-  oldLists.forEach((s) => s.remove());
+  park(oldLists, scrolls);
   if (moved) board.scrollLeft = boardScrollLeft;
 
   renderDots(plan);
@@ -312,10 +360,17 @@ function showBackground(bg) {
 function renderDots(plan) {
   const dots = $("dots");
   const n = plan.lists.length > 1 ? plan.lists.length : 0;
-  dots.hidden = !n;
+  if (dots.hidden !== !n) {
+    dots.hidden = !n;
+    // Body flag for the touch swipe strip (cheaper than a :has() on every mutation).
+    body.toggleAttribute("data-dots", !!n);
+  }
   while (dots.children.length > n) dots.lastChild.remove();
   while (dots.children.length < n) dots.appendChild(document.createElement("span"));
-  [...dots.children].forEach((d, i) => d.toggleAttribute("data-active", i === state.selection.listIndex));
+  for (let i = 0, d = dots.firstChild; d; i++, d = d.nextSibling) {
+    const on = i === state.selection.listIndex;
+    if (d._on !== on) { d.toggleAttribute("data-active", on); d._on = on; }
+  }
 }
 
 // ---------- sortable ----------
@@ -326,7 +381,13 @@ const sortables = new Map();
 // select text inside the field isn't hijacked into an entry/list drag (which
 // also left the board in a glitched, unselectable state on abort). Ending an
 // edit calls render(), which re-enables them.
-function setDragEnabled(on) { sortables.forEach((s) => s.option("disabled", !on)); }
+// Tracked, so render() (which re-enables) costs nothing when already enabled.
+let dragOn = true;
+function setDragEnabled(on) {
+  if (on === dragOn) return;
+  dragOn = on;
+  sortables.forEach((s) => s.option("disabled", !on));
+}
 
 // Auto-scroll a list while dragging an entry near its top/bottom edge. Works for
 // both desktop (native drag -> dragover) and touch (Sortable fallback -> touchmove).
@@ -346,15 +407,19 @@ function autoScrollTrack(e) {
 function autoScrollStep() {
   if (!autoScroll.active) return;
   const { x, y } = autoScroll;
+  // All rects read first, then only non-zero scrolls written: one layout a frame.
   // Horizontal board scroll near its left/right edges (8%, min 40px). Reveals the
   // neighbouring lists while dragging a list, or an entry across lists.
   const b = board.getBoundingClientRect();
-  if (inside(b, x, y)) board.scrollLeft += edgeSpeed(x, b.left, b.right, Math.max(40, b.width * 0.08), 20);
+  const dx = inside(b, x, y) ? edgeSpeed(x, b.left, b.right, Math.max(40, b.width * 0.08), 20) : 0;
   // Vertical scroll within whichever list the pointer is hovering (10%, min 24px).
-  board.querySelectorAll(".entries").forEach((ul) => {
-    const r = ul.getBoundingClientRect();
-    if (inside(r, x, y)) ul.scrollTop += edgeSpeed(y, r.top, r.bottom, Math.max(24, r.height * 0.1), 14);
-  });
+  let ul = null, dy = 0;
+  for (const { lastChild } of listEls.values()) {
+    const r = lastChild.getBoundingClientRect();
+    if (inside(r, x, y)) { ul = lastChild; dy = edgeSpeed(y, r.top, r.bottom, Math.max(24, r.height * 0.1), 14); break; }
+  }
+  if (dx) board.scrollLeft += dx;
+  if (dy) ul.scrollTop += dy;
   autoScroll.raf = requestAnimationFrame(autoScrollStep);
 }
 function startAutoScroll() {
@@ -376,7 +441,7 @@ function stopAutoScroll() {
 function attachSortables() {
   // Sortable loads async (see index.html); its load handler calls back in here.
   if (!activePlan() || !window.Sortable) return;
-  sortables.forEach((s, el) => { if (!el.isConnected) { s.destroy(); sortables.delete(el); } });
+  sortables.forEach((s, el) => { if (!el.isConnected && !parked.has(el.dataset.listId)) { s.destroy(); sortables.delete(el); } });
   setDragEnabled(true);
 
   // Shared by the list sortable and the entry sortables. In single view,
@@ -412,7 +477,7 @@ function attachSortables() {
     }
   }));
 
-  board.querySelectorAll(".entries").forEach((ul) => {
+  listEls.forEach(({ lastChild: ul }) => {
     if (!sortables.has(ul)) sortables.set(ul, Sortable.create(ul, {
       // Cross-list moves stay enabled even in single view: the drag reveals the
       // neighbouring lists (see onStart) so an entry can be dropped
@@ -548,6 +613,9 @@ function editList(listIndex, isNew = false, newPlan = false) {
   });
 }
 
+// The open entry editor's scroll-keeper, for the soft-keyboard handler (setupTouch).
+let editFollow = null;
+
 function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chainable = false) {
   const plan = activePlan();
   const list = plan.lists[listIndex];
@@ -566,8 +634,20 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
   input.rows = 1;
   it.appendChild(input);
   if (img) it.appendChild(img);
-  // true when the line count changed (the only time the list needs relayout())
-  const resize = () => { const h = input.style.height; input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; return input.style.height !== h; };
+  // Sized to its content; true when the height (line count) changed. Typing
+  // grows straight from scrollHeight (one layout, the one the frame needed
+  // anyway); only a shorter value can lose a line, so only that pays for the
+  // height:auto round trip. Per keystroke on a slow phone this is the hot path.
+  let len = input.value.length;
+  const resize = (force = false) => {
+    const h = input.style.height;
+    const shorter = force || input.value.length < len;
+    len = input.value.length;
+    if (shorter || !h) input.style.height = "auto";
+    const sh = input.scrollHeight;
+    if (shorter || !h || sh > input.clientHeight) input.style.height = sh + "px";
+    return input.style.height !== h;
+  };
   // Keep the field centered in the list's scroller while editing (on open, as it
   // grows, and when the soft keyboard resizes the viewport). A field taller than
   // the scroller minus EDGE_PAD margins can't be centered: pin the end the caret
@@ -584,7 +664,14 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
     // Centering the field instead put the target 0.5px off (padding + top
     // divider), which Servo's integer scrollTop turned into a 1px jump.
     const rRect = it.getBoundingClientRect();
-    if (iRect.height <= ul.clientHeight - 2 * EDGE_PAD) target = Math.round(ul.scrollTop + (rRect.top - uRect.top) - ul.clientHeight / 2 + rRect.height / 2);
+    const fits = iRect.height <= ul.clientHeight - 2 * EDGE_PAD;
+    // Touch: scroll only as far as needed to keep the field EDGE_PAD inside the
+    // scroller (nearest, not centered). The tapped row stays under the finger,
+    // the keyboard rising moves it at most once, and the browser's own
+    // focused-input scroll (same margin: .entries scroll-padding) agrees with it
+    // instead of fighting it a frame later.
+    if (fits && state.isTouch) target = Math.round(Math.min(ul.scrollTop + y - EDGE_PAD, Math.max(ul.scrollTop + y + iRect.height + EDGE_PAD - ul.clientHeight, ul.scrollTop)));
+    else if (fits) target = Math.round(ul.scrollTop + (rRect.top - uRect.top) - ul.clientHeight / 2 + rRect.height / 2);
     else if (input.selectionEnd > input.value.length / 2) target = ul.scrollTop + y + iRect.height + EDGE_PAD - ul.clientHeight;
     else target = ul.scrollTop + y - EDGE_PAD;
     target = Math.max(0, Math.min(ul.scrollHeight - ul.clientHeight, target));
@@ -593,16 +680,32 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
   // Separator styling follows the field as you type, instead of appearing only
   // after the commit re-renders. Just an attribute flip on the <li> already in
   // the DOM — no re-render, no measurable cost.
-  const syncSep = () => { it.toggleAttribute("data-sep", isSep(undash(input.value.trim()))); };
-  input.addEventListener("input", () => { if (resize()) relayout(it.parentNode); syncSep(); follow(); });
-  resize();
+  const syncSep = () => {
+    const on = isSep(undash(input.value.trim()));
+    if (on === it.hasAttribute("data-sep")) return false;
+    it.toggleAttribute("data-sep", on);
+    return true; // restyled: may rewrap either way
+  };
+  // Separator style first (italic + centered can rewrap), then measure. Same
+  // line count = nothing moved: no scroll, no relayout. relayout() writes after
+  // follow()'s reads so they don't force a second layout.
+  input.addEventListener("input", () => { if (resize(syncSep())) { follow(); relayout(it.parentNode); } });
   syncSep();
+  resize();
   input.focus({ preventScroll: true });
   const caret = caretPos ?? input.value.length;
   input.setSelectionRange(caret, caret);
   follow();
-  window.addEventListener("resize", follow);
-  const stopKeep = () => { window.removeEventListener("resize", follow); stopKeepFocus(); };
+  // Touch: the keyboard handler (setupTouch) calls it after toggling body.kb, so
+  // it measures the layout that frame will paint. window `resize` fires before
+  // that handler, against the pre-toggle layout, and would scroll to a stale target.
+  // A viewport change; `rewrap` when the width may have changed (rotation, desktop
+  // window resize): the text rewraps, so the field is re-measured first. Keyboard
+  // steps only change height and skip that.
+  const onViewport = (rewrap) => { if (rewrap && resize(true)) relayout(it.parentNode); follow(); };
+  if (state.isTouch) editFollow = onViewport;
+  else window.addEventListener("resize", onViewport); // the event arg is truthy: a desktop resize can change the width
+  const stopKeep = () => { if (editFollow === onViewport) editFollow = null; window.removeEventListener("resize", onViewport); stopKeepFocus(); };
   const stopKeepFocus = keepFocusOnTabSwitch(input);
   let cancelled = false;
   let chain = false;
@@ -958,7 +1061,8 @@ function openPalette() {
   input.placeholder = "Search";
   // On the default "Plan", start on the second row; elsewhere start on "Plan".
   const defaultIndex = state.data.plans.findIndex((p) => p.name === "Plan");
-  let highlighted = activePlan().name === "Plan" ? 1 : Math.max(0, defaultIndex);
+  // Touch has no keyboard cursor (rows act on tap): nothing highlighted, ever.
+  let highlighted = state.isTouch ? -1 : activePlan().name === "Plan" ? 1 : Math.max(0, defaultIndex);
   setMode("palette");
 
   const matching = () => state.data.plans.filter((p) => !input.value || fuzzyMatch(input.value, p.name));
@@ -1052,7 +1156,7 @@ function openPalette() {
       else if (matches[highlighted]) pick(matches[highlighted].id);
     }
   }, { signal });
-  input.addEventListener("input", () => { if (!naming) { highlighted = 0; refresh(); } }, { signal });
+  input.addEventListener("input", () => { if (!naming) { highlighted = state.isTouch ? -1 : 0; refresh(); } }, { signal });
   dlg.addEventListener("close", () => { ac.abort(); if (body.dataset.mode === "palette") setMode("normal"); }, { signal });
   refresh();
   dlg.showModal();
@@ -1157,6 +1261,9 @@ function imgFor(id, size) {
     el.decoding = "async";
     el.draggable = false; // a native image drag would hijack Sortable's entry drag
     el.src = imgSrc(id);
+    // Decoded up front, not when first painted: a list switched to (or scrolled
+    // to) shows its pictures in the same frame instead of a blank box first.
+    el.decode().catch(() => {});
     el.addEventListener("error", () => healBrokenImage(id));
     el.addEventListener("load", () => recordImageSize(id, el));
     imgCache.set(id, el);
@@ -1419,6 +1526,7 @@ board.addEventListener("click", (e) => {
 
 // ---------- mouse drag-to-scroll (desktop) ----------
 (function setupDragScroll() {
+  if (state.isTouch) return; // mouse only: no listeners on phones
   let drag = null;
   board.addEventListener("pointerdown", (e) => {
     if (state.isTouch || e.button !== 0) return;
@@ -1574,24 +1682,64 @@ function setupTouch() {
   document.addEventListener("touchend", endDismiss);
   document.addEventListener("touchcancel", endDismiss);
 
-  // Hiding the soft keyboard (Android's down button) doesn't blur the field, so
-  // watch the visual viewport: once the keyboard has been seen up during this
-  // edit, the viewport growing back to full height means it was dismissed —
-  // treat that like a tap outside (commit + deselect).
+  // Soft keyboard. `interactive-widget=resizes-content` shrinks the layout
+  // viewport, so every keyboard step is a full relayout; keep it to one per
+  // frame and change everything in that same frame:
+  //   • body.kb (keyboard up) drives the keyboard-only layout (bar hidden, no
+  //     swipe strip, dots inside the board's bottom padding). Keyed to the
+  //     keyboard, not to insert mode: opening an editor changes no layout until
+  //     the keyboard arrives, and committing keeps it until the keyboard leaves,
+  //     so each transition is one jump instead of two.
+  //   • visualViewport `resize` fires before rAF/paint, so the class toggle,
+  //     the editor's scroll (editFollow) and a dismissal all land in the frame
+  //     that shows the new size.
+  //   • --fullh = keyboard-down height: entry images and .bg size from it, not
+  //     vh (which shrinks with the keyboard and rescaled them every step).
+  // Hiding the keyboard (Android's down button) doesn't blur the field, so the
+  // viewport growing back while editing = tap outside (commit + deselect), on
+  // the first frame of growth rather than once fully grown.
   const vv = window.visualViewport;
   if (vv) {
-    const KB = 150; // px of height loss that counts as a keyboard
-    let full = vv.height, kbSeen = false;
-    screen.orientation?.addEventListener("change", () => { full = 0; });
+    const KB = 150; // px of height change that counts as the keyboard (suggestion strip toggling stays under)
+    const root = document.documentElement;
+    // Layout height: vv.height alone shrinks on pinch-zoom.
+    const height = () => vv.height * vv.scale;
+    let width = root.clientWidth, full = 0, last = height(), low = 0, up = false;
+    // Keyboard up = editing (or a dialog field): no list switch is possible, so
+    // single view's hidden lists go cold (content-visibility: hidden) and every
+    // keyboard step lays out the visible list only. They warm back in idle time
+    // after the keyboard leaves, not in its closing frame; a switch before then
+    // lays out just the list switched to.
+    const kbDown = () => {
+      body.classList.remove("kb");
+      idle(uncold);
+    };
+    const setFull = (h) => {
+      if (h <= full) return;
+      full = h;
+      root.style.setProperty("--fullh", `${h}px`);
+    };
+    setFull(last);
     vv.addEventListener("resize", () => {
-      const h = vv.height;
-      if (body.dataset.mode !== "insert") { kbSeen = false; full = Math.max(full, h); return; }
-      if (h < full - KB) { kbSeen = true; return; }
-      full = Math.max(full, h);
-      if (!kbSeen) return;
-      kbSeen = false;
-      dismiss = null;
-      dismissEdit(false, null);
+      const h = height(), w = root.clientWidth, prev = last;
+      last = h;
+      const rotated = w !== width;
+      if (rotated) {
+        // Rotated (the keyboard never changes width): new baseline.
+        width = w; full = 0; setFull(h);
+        up = false; kbDown();
+      } else if (!up) {
+        // Shrinking only: a keyboard closing in steps must not re-trigger.
+        if (h < full - KB && h < prev) { up = true; low = h; body.classList.add("kb", "cold"); }
+        else setFull(h);
+      } else {
+        low = Math.min(low, h);
+        if (h >= low + KB) {
+          up = false; setFull(h); kbDown();
+          if (body.dataset.mode === "insert") { dismiss = null; dismissEdit(false, null); return; }
+        }
+      }
+      editFollow?.(rotated);
     });
   }
 
@@ -1623,8 +1771,8 @@ function setupTouch() {
   }, true);
 
   // Entry swipe (normal mode): left deletes, right toggles todo. The entry
-  // follows the finger; a box-shadow offset back by the same distance fills the
-  // strip it vacated. Direction latches on the first real move: mostly vertical
+  // follows the finger over a --blue2 strip (::before/::after, see CSS) that fills
+  // the gap it vacated. Direction latches on the first real move: mostly vertical
   // = scroll, abandoned. A Sortable drag (long-press) owns the finger instead.
   let swipe = null;
   board.addEventListener("touchstart", (e) => {
@@ -1639,17 +1787,19 @@ function setupTouch() {
       if (Math.hypot(dx, dy) < 8) return;
       if (Math.abs(dx) <= Math.abs(dy)) { swipe = null; return; }
       swipe.on = true;
+      swipe.w = swipe.li.offsetWidth; // read before any write: no forced layout at the end
+      swipe.li.setAttribute("data-swiping", ""); // strip + own layer (CSS): each move is transform only, no repaint
     }
     swipe.dx = dx;
     swipe.li.style.transform = `translateX(${dx}px)`;
-    swipe.li.style.boxShadow = `${-dx}px 0 var(--blue2)`;
   }, { passive: true });
   const endSwipe = (e) => {
     const s = swipe;
     swipe = null;
     if (!s?.on) return;
-    s.li.style.transform = s.li.style.boxShadow = "";
-    if (e?.type !== "touchend" || Math.abs(s.dx) < s.li.offsetWidth * 0.3) return;
+    s.li.style.transform = "";
+    s.li.removeAttribute("data-swiping");
+    if (e?.type !== "touchend" || Math.abs(s.dx) < s.w * 0.3) return;
     // Acts on the swiped entry without moving the selection.
     const list = activePlan().lists.find((l) => l.id === s.li.closest(".list").dataset.listId);
     const i = list ? list.entries.findIndex((en) => en.id === s.li.dataset.entryId) : -1;
@@ -1720,6 +1870,60 @@ if (state.isTouch) {
   });
 }
 
+
+// ---------- prewarm ----------
+// First paint builds and lays out only what's on screen. Everything else is
+// readied afterwards, in idle time, in small slices so a tap never waits on it:
+//   1. body.warm: lays out the active plan's hidden lists (single view keeps
+//      them content-visibility: hidden until then, so they cost first paint
+//      nothing), making list switches instant;
+//   2. every other plan's lists are built into `parked` (detached: DOM only,
+//      no layout) with their images fetched + decoded, making plan switches
+//      instant;
+//   3. other plans' backgrounds.
+// Built nodes are exactly what render() would make, so it adopts them as-is.
+const idle = window.requestIdleCallback
+  ? (fn) => requestIdleCallback(fn)
+  : (fn) => setTimeout(() => { const end = performance.now() + 8; fn({ timeRemaining: () => end - performance.now() }); });
+// Hidden single-view lists back to laid-out (see .cold), unless the keyboard is up.
+const uncold = () => { if (!body.classList.contains("kb")) body.classList.remove("cold"); };
+
+// Next list (any plan but the active one) with no node yet, from live data.
+function coldList() {
+  const active = activePlan();
+  for (const p of state.data.plans) {
+    if (p === active) continue;
+    for (const l of p.lists) if (!parked.has(l.id) && !listEls.has(l.id)) return l;
+  }
+  return null;
+}
+
+function park1(l) {
+  const sec = newSection(l);
+  sec.firstChild.textContent = sec.firstChild._k = l.name;
+  const items = l.entries.map((e) => {
+    const it = newEntryNode(e);
+    fillEntry(it, e);
+    parkedEntries.set(e.id, it);
+    return it;
+  });
+  sec.lastChild.append(...items);
+  sec.lastChild._items = items;
+  parked.set(l.id, sec);
+}
+
+function prewarm() {
+  idle(() => {
+    body.classList.add("warm");
+    const step = (deadline) => {
+      let l;
+      while ((l = coldList()) && deadline.timeRemaining() > 1) park1(l);
+      idle(l ? step : preloadBackgrounds);
+    };
+    idle(step);
+  });
+}
+
 // ---------- boot ----------
 // The page arrives hidden (body:not(.ready) in styles.css) and is revealed only
 // once the first render is complete — fonts in, any image without a reserved box decoded
@@ -1732,7 +1936,7 @@ async function reveal() {
     // into the catch instead of throwing past it and never revealing the page.
     (async () => Promise.all([
       document.fonts.load("1em Sora"),
-      ...[...board.querySelectorAll("img:not(.sized)")].map((img) => img.decode()),
+      ...[...board.querySelectorAll(body.dataset.view === "single" ? ".list[data-active] img:not(.sized)" : "img:not(.sized)")].map((img) => img.decode()),
     ]))().catch(() => {}),
     new Promise((r) => setTimeout(r, 1500)),
   ]);
@@ -1756,7 +1960,8 @@ async function loadData() {
   render();
   await reveal();
   board.focus();
-  preloadBackgrounds();
+  // Everything off-screen readied in idle time, after the first frame.
+  prewarm();
 }
 
 // ---------- cross-device sync ----------

@@ -35,12 +35,14 @@ body {
 
 /* A plan's background image, or the cover fading out over it (see
    showBackground()). Absolute, not fixed: WebKit gives fixed elements their own
-   compositing layer, and each layer change risks a blank frame. */
+   compositing layer, and each layer change risks a blank frame. Top-anchored at
+   the keyboard-down height (--fullh, touch; see setupTouch): the soft keyboard
+   shrinks the viewport, and a box tied to it rescaled the picture every step. */
 .bg {
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
   width: 100%;
-  height: 100%;
+  height: var(--fullh, 100%);
   object-fit: cover;
   z-index: -1;
   pointer-events: none;
@@ -296,10 +298,11 @@ body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
   overflow: hidden;
 }
 
-/* An entry's image: fit to the column and 40vh, never upscaled, centered. */
+/* An entry's image: fit to the column and 40% of the keyboard-down height
+   (--fullh; 40vh shrank every image as the keyboard rose), never upscaled, centered. */
 .entry img {
   margin: var(--m) auto 0;
-  max-height: 40vh;
+  max-height: calc(0.4 * var(--fullh, 100vh));
   object-fit: contain;
   -webkit-user-drag: none;
 }
@@ -307,7 +310,7 @@ body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
 /* Recorded size known (--w/--h, natural pixels): same fit worked out before the
    bytes arrive, so a late image never moves anything. */
 .entry img.sized {
-  width: min(100%, calc(var(--w) * 1px), calc(40vh * var(--w) / var(--h)));
+  width: min(100%, calc(var(--w) * 1px), calc(0.4 * var(--fullh, 100vh) * var(--w) / var(--h)));
   aspect-ratio: var(--w) / var(--h);
 }
 
@@ -352,31 +355,48 @@ body.dragging .entries {
   scrollbar-width: none;
 }
 
-/* single-list view: center, keep the normal column width */
+/* Single-list view: every list stacked in one centered grid cell, only the
+   active one visible. A switch flips visibility on two lists: paint only, no
+   layout, no rebuilt boxes, scroll offsets kept. (display:none threw the boxes
+   away; toggling position static/absolute makes Gecko rebuild them.) */
 body[data-view="single"] #board {
+  display: grid;
+  grid-template: 100% / auto;
   justify-content: center;
+  align-items: start;
   overflow-x: hidden;
 }
 
 body[data-view="single"] #board>.list {
-  display: none;
+  grid-area: 1 / 1;
+  width: 350px;
 }
 
-body[data-view="single"] #board>.list[data-active] {
-  display: flex;
+body[data-view="single"] #board>.list:not([data-active]) {
+  visibility: hidden;
 }
 
-/* A drag started in single view reveals every list until the drop (see
-   attachSortables). The padding is the empty space flanking a centred list, so
-   every list can scroll to the centre and the grabbed one stays put. */
+/* Until prewarm() (idle, after first paint) adds body.warm, while the keyboard
+   is up (no switch possible) and just after a plan switch (body.cold, see
+   render()/setupTouch), hidden lists skip layout entirely: the first frame,
+   each keyboard step and a plan switch pay for one list. */
+body[data-view="single"]:is(:not(.warm), .cold) #board>.list:not([data-active]) {
+  content-visibility: hidden;
+}
+
+/* A drag started in single view reveals every list in a row until the drop
+   (see attachSortables). The padding is the empty space flanking a centred
+   list, so every list can scroll to the centre and the grabbed one stays put. */
 body.dragging[data-view="single"] #board {
+  display: flex;
   justify-content: flex-start;
   overflow-x: auto;
   padding-inline: calc(50% - min(175px, 50vw - var(--l)));
 }
 
-body.dragging[data-view="single"] #board>.list {
-  display: flex;
+body.dragging[data-view="single"] #board>.list:not([data-active]) {
+  content-visibility: visible;
+  visibility: visible;
 }
 
 /* single view only; :not([hidden]): renderDots() hides them with fewer than two lists */
@@ -510,7 +530,7 @@ body.touch #topbar {
   height: calc(var(--bar) + var(--b));
 }
 
-body.touch[data-mode="insert"] #topbar {
+body.touch.kb #topbar {
   display: none;
 }
 
@@ -538,8 +558,8 @@ body.touch #actions {
 }
 
 /* Empty strip under the list to start list-switching swipes on; dropped while
-   editing and with a single list (no dots = nothing to swipe to). */
-body.touch:not([data-mode="insert"]):has(#dots:not([hidden])) #board {
+   the keyboard is up (body.kb) and with a single list (no dots = nothing to swipe to). */
+body.touch[data-dots]:not(.kb) #board {
   padding-bottom: 96px;
 }
 
@@ -633,4 +653,49 @@ body.touch #palette-input {
 /* Mobile "[New plan]": the search field comes back as the name field. */
 body.touch #palette[data-naming] #palette-input {
   display: block;
+}
+
+/* Keyboard up: the board's own --l bottom padding is the only gap above the
+   keyboard, the dots (--s + --m + --s = --l tall) sitting inside it, as on
+   desktop, instead of stacking their own strip under it. */
+body.touch.kb #dots {
+  margin-top: calc(-1 * var(--l));
+}
+
+/* Same margin follow() keeps (EDGE_PAD), so the browser's scroll-to-focused-field
+   lands where ours already did. */
+body.touch .entries {
+  scroll-padding-block: var(--l);
+}
+
+/* Entry swipe (setupTouch): the --blue2 strip the entry vacates, on both sides,
+   clipped by the list. Riding on the entry's own layer, so each finger move is
+   a transform only (a moving box-shadow repainted the row every frame). Covers
+   the divider above like the row's border box does. */
+body.touch .entry[data-swiping] {
+  position: relative;
+  will-change: transform;
+}
+
+body.touch .entry[data-swiping]::before,
+body.touch .entry[data-swiping]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100vw;
+  background: var(--blue2);
+}
+
+body.touch .entry+.entry[data-swiping]::before,
+body.touch .entry+.entry[data-swiping]::after {
+  top: calc(-1 * var(--b));
+}
+
+body.touch .entry[data-swiping]::before {
+  right: 100%;
+}
+
+body.touch .entry[data-swiping]::after {
+  left: 100%;
 }
