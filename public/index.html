@@ -39,25 +39,25 @@
 
   <dialog id="palette" aria-label="Plans">
     <form method="dialog" class="body">
-      <!-- cabin .scene: the launcher's wallpaper header, here the active plan's background -->
-      <div class="scene" id="palette-scene">
-        <input type="text" id="palette-input" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search"/>
+      <!-- cabin .scene: flurry wallpaper header (active plan background, openScene) -->
+      <div class="scene">
+        <input type="text" id="palette-input" autocomplete="off" spellcheck="false" aria-label="Search"/>
         <span id="palette-title">Plans</span>
       </div>
       <ul id="palette-list"></ul>
     </form>
   </dialog>
 
-  <dialog id="confirm">
+  <dialog id="confirm" class="entry">
     <form method="dialog" id="confirm-form" class="body">
-      <p id="confirm-text"></p>
+      <div class="scene"><span id="confirm-text"></span></div>
       <button type="submit" class="confirm-btn active">Confirm</button>
     </form>
   </dialog>
 
-  <dialog id="bg">
+  <dialog id="bg" class="entry" aria-label="Background">
     <form method="dialog" id="bg-form" class="body">
-      <input type="url" id="bg-input" autocomplete="off" placeholder="Background image URL"/>
+      <div class="scene"><input type="url" id="bg-input" autocomplete="off" spellcheck="false" aria-label="Background image URL" maxlength="2048"/></div>
       <button type="submit" class="confirm-btn active">Confirm</button>
     </form>
   </dialog>

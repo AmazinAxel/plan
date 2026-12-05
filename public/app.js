@@ -1022,8 +1022,18 @@ function fastTap(el, fn) {
   el.addEventListener("pointerdown", (e) => { e.preventDefault(); swallowNextClick(); fn(e); });
 }
 
+// Dialog header = flurry's wallpaper header (cabin .scene): the active plan's
+// background (already cached by showBackground/prewarm), blurred by cabin. None
+// (or `url` "") = the plain card.
+function setScene(dlg, url = activePlan()?.background) {
+  const scene = dlg.querySelector(".scene");
+  if (url) scene.style.setProperty("--img", `url(${JSON.stringify(url)})`);
+  else scene.style.removeProperty("--img");
+}
+
 function confirmModal(text, onYes) {
   const dlg = $("confirm");
+  setScene(dlg);
   const form = $("confirm-form");
   $("confirm-text").textContent = text;
   setMode("confirm");
@@ -1058,12 +1068,9 @@ function openPalette() {
   // as a name field (see createNew).
   let naming = false;
   delete dlg.dataset.naming;
-  input.placeholder = "Search";
-  // Launcher-style header: the active plan's background, blurred by cabin's
-  // .scene (already cached by showBackground/prewarm). None = plain card.
-  const bg = activePlan()?.background;
-  if (bg) $("palette-scene").style.setProperty("--img", `url(${JSON.stringify(bg)})`);
-  else $("palette-scene").style.removeProperty("--img");
+  dlg.classList.remove("entry");
+  input.removeAttribute("maxlength");
+  setScene(dlg);
   // On the default "Plan", start on the second row; elsewhere start on "Plan".
   const defaultIndex = state.data.plans.findIndex((p) => p.name === "Plan");
   // Touch has no keyboard cursor (rows act on tap): nothing highlighted, ever.
@@ -1110,8 +1117,10 @@ function openPalette() {
       // soft keyboard comes up at once.
       if (!state.isTouch) return;
       naming = true;
+      // Becomes flurry's Focus menu: header-only 400px card, 60 chars max.
       dlg.dataset.naming = "";
-      input.placeholder = "Plan name";
+      dlg.classList.add("entry");
+      input.maxLength = 60;
       input.focus();
       return;
     }
@@ -1146,8 +1155,9 @@ function openPalette() {
     }
     const matches = matching();
     const total = count();
-    const down = e.key === "ArrowDown" || e.key === "J";
-    const up = e.key === "ArrowUp" || e.key === "K";
+    // Ctrl+J/K as in flurry's search dialogs (plain letters are typed)
+    const down = e.key === "ArrowDown" || e.key === "J" || (e.ctrlKey && e.key === "j");
+    const up = e.key === "ArrowUp" || e.key === "K" || (e.ctrlKey && e.key === "k");
     if (e.key === " " && !input.value) { e.preventDefault(); dlg.close(); }
     else if (e.shiftKey && (down || up)) { e.preventDefault(); reorder(down ? 1 : -1); }
     else if ((down || up) && total) {
@@ -1175,6 +1185,7 @@ function openBg() {
   const input = $("bg-input");
   const form = $("bg-form");
   input.value = plan.background || "";
+  setScene(dlg);
   setMode("palette");
   let confirmed = false;
   const submit = () => {
@@ -1189,6 +1200,8 @@ function openBg() {
   const signal = ac.signal;
   form.addEventListener("submit", (e) => { e.preventDefault(); submit(); }, { signal });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }, { signal });
+  // Live preview: the header shows the URL being typed (empty = plain card).
+  input.addEventListener("input", () => setScene(dlg, input.value.trim()), { signal });
   dlg.addEventListener("close", () => {
     ac.abort();
     setMode("normal");

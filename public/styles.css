@@ -432,24 +432,13 @@ body[data-view="single"] #dots:not([hidden]) {
   background: var(--blue2);
 }
 
+/* Dialogs = flurry's wallpaper-header cards (backgroundSection.rs, cabin .scene):
+   the header shows the active plan's background (openScene), typing goes straight
+   into it (cabin `.scene > input`). Palette = searchDialog.rs (launcher), 500
+   wide; naming a plan, background URL, confirm = Focus menu (cabin dialog.entry,
+   400 wide, header only). */
 #palette {
   max-height: 60vh;
-}
-
-#palette-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  max-height: 40vh;
-  overflow-y: auto;
-}
-
-/* Header search: the scene's own text (cabin: Sora 700 24px), no field chrome. */
-#palette-input {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
 }
 
 /* Touch hides the search field (no keyboard pop on open): the header names the dialog. */
@@ -457,17 +446,25 @@ body[data-view="single"] #dots:not([hidden]) {
   display: none;
 }
 
-/* Rows = the launcher's (flurry searchDialog.rs): cabin controls stacked --b apart. */
+/* Rows = the launcher's: cabin controls (light3, 700, 32px content) stacked --b
+   apart. Scroller padded --b (and pulled out by it) so the cursor outline, drawn
+   outside the row into the gap as in flurry, is never clipped. */
 #palette-list {
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: var(--b);
+  padding: var(--b);
+  margin: calc(-1 * var(--b));
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 #palette-list li {
-  min-height: calc(32px + 2 * var(--m) + 2 * var(--b));
+  flex: none;
   display: flex;
   align-items: center;
+  min-height: calc(32px + 2 * var(--m) + 2 * var(--b));
   padding: var(--m);
   background: var(--glass);
   border: var(--b) solid var(--dark4);
@@ -476,10 +473,10 @@ body[data-view="single"] #dots:not([hidden]) {
   cursor: pointer;
 }
 
-/* Keyboard cursor: cabin's list-selection outline (blue2), as in the launcher. */
+/* Keyboard cursor: flurry focus_outline (blue2, offset 0: fills the --b gap). */
 #palette-list li[data-active] {
   outline: var(--b) solid var(--blue2);
-  outline-offset: calc(-1 * var(--b));
+  outline-offset: 0;
 }
 
 #palette-list li[data-default]::after {
@@ -489,11 +486,6 @@ body[data-view="single"] #dots:not([hidden]) {
 
 #palette[data-naming] #palette-list {
   display: none;
-}
-
-#confirm-text {
-  margin: 0;
-  text-align: center;
 }
 
 .sortable-ghost {
