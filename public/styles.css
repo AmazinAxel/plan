@@ -355,24 +355,34 @@ body.dragging .entries {
   scrollbar-width: none;
 }
 
-/* Single-list view: every list stacked in one centered grid cell, only the
-   active one visible. A switch flips visibility on two lists: paint only, no
-   layout, no rebuilt boxes, scroll offsets kept. (display:none threw the boxes
-   away; toggling position static/absolute makes Gecko rebuild them.) */
+/* Single-list view: one centered list. */
 body[data-view="single"] #board {
-  display: grid;
-  grid-template: 100% / auto;
   justify-content: center;
-  align-items: start;
   overflow-x: hidden;
 }
 
-body[data-view="single"] #board>.list {
+/* Desktop: inactive lists leave the tree. Stacked hidden lists (touch, below)
+   swallow wheel/keyboard scrolling in Servo, and a desktop switch is cheap. */
+body:not(.touch)[data-view="single"] #board>.list:not([data-active]) {
+  display: none;
+}
+
+/* Touch: every list stacked in one grid cell, only the active one visible. A
+   switch flips visibility on two lists: paint only, no layout, no rebuilt
+   boxes, scroll offsets kept. (display:none threw the boxes away; toggling
+   position static/absolute makes Gecko rebuild them.) */
+body.touch[data-view="single"] #board {
+  display: grid;
+  grid-template: 100% / auto;
+  align-items: start;
+}
+
+body.touch[data-view="single"] #board>.list {
   grid-area: 1 / 1;
   width: 350px;
 }
 
-body[data-view="single"] #board>.list:not([data-active]) {
+body.touch[data-view="single"] #board>.list:not([data-active]) {
   visibility: hidden;
 }
 
@@ -380,7 +390,7 @@ body[data-view="single"] #board>.list:not([data-active]) {
    is up (no switch possible) and just after a plan switch (body.cold, see
    render()/setupTouch), hidden lists skip layout entirely: the first frame,
    each keyboard step and a plan switch pay for one list. */
-body[data-view="single"]:is(:not(.warm), .cold) #board>.list:not([data-active]) {
+body.touch[data-view="single"]:is(:not(.warm), .cold) #board>.list:not([data-active]) {
   content-visibility: hidden;
 }
 
@@ -395,6 +405,7 @@ body.dragging[data-view="single"] #board {
 }
 
 body.dragging[data-view="single"] #board>.list:not([data-active]) {
+  display: flex;
   content-visibility: visible;
   visibility: visible;
 }

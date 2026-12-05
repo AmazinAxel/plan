@@ -226,7 +226,7 @@ function render() {
   // laid out. Single view lays out only the visible list in the switching
   // frame; the hidden ones go cold until idle, as with the keyboard.
   if (plan.id !== renderedPlanId) {
-    if (renderedPlanId && body.dataset.view === "single") { body.classList.add("cold"); idle(uncold); }
+    if (renderedPlanId && state.isTouch && body.dataset.view === "single") { body.classList.add("cold"); idle(uncold); }
     renderedPlanId = plan.id;
   }
 
@@ -1704,7 +1704,9 @@ function setupTouch() {
     const root = document.documentElement;
     // Layout height: vv.height alone shrinks on pinch-zoom.
     const height = () => vv.height * vv.scale;
-    let width = root.clientWidth, full = 0, last = height(), low = 0, up = false;
+    // screen.width: flips on rotation, never with the keyboard, and reading it
+    // forces no layout (clientWidth would, on every keyboard step).
+    let width = screen.width, full = 0, last = height(), low = 0, up = false;
     // Keyboard up = editing (or a dialog field): no list switch is possible, so
     // single view's hidden lists go cold (content-visibility: hidden) and every
     // keyboard step lays out the visible list only. They warm back in idle time
@@ -1721,7 +1723,7 @@ function setupTouch() {
     };
     setFull(last);
     vv.addEventListener("resize", () => {
-      const h = height(), w = root.clientWidth, prev = last;
+      const h = height(), w = screen.width, prev = last;
       last = h;
       const rotated = w !== width;
       if (rotated) {
