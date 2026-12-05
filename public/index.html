@@ -37,22 +37,26 @@
 
   <nav id="dots" hidden></nav>
 
-  <dialog id="palette">
-    <form method="dialog">
-      <input type="text" id="palette-input" autocomplete="off" placeholder="Search"/>
+  <dialog id="palette" aria-label="Plans">
+    <form method="dialog" class="body">
+      <!-- cabin .scene: the launcher's wallpaper header, here the active plan's background -->
+      <div class="scene" id="palette-scene">
+        <input type="text" id="palette-input" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search"/>
+        <span id="palette-title">Plans</span>
+      </div>
       <ul id="palette-list"></ul>
     </form>
   </dialog>
 
   <dialog id="confirm">
-    <form method="dialog" id="confirm-form">
+    <form method="dialog" id="confirm-form" class="body">
       <p id="confirm-text"></p>
       <button type="submit" class="confirm-btn active">Confirm</button>
     </form>
   </dialog>
 
   <dialog id="bg">
-    <form method="dialog" id="bg-form">
+    <form method="dialog" id="bg-form" class="body">
       <input type="url" id="bg-input" autocomplete="off" placeholder="Background image URL"/>
       <button type="submit" class="confirm-btn active">Confirm</button>
     </form>

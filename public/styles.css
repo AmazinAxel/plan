@@ -75,15 +75,15 @@ svg {
   stroke-linecap: square;
 }
 
-/* cabin's dialog card (same as the site's modals: top edge where a 700px card would sit),
-   dimmed by hand: Servo renders neither the UA modal styles nor ::backdrop, so a
-   viewport-sized shadow is the dimmer. */
+/* cabin's dialog card (same as the site's modals: top edge where a 700px card would sit;
+   touch: bottom-centered, cabin's thumb-reach rule via body.touch), content in a cabin
+   `.body` form. Dimmed by hand: Servo renders neither the UA modal styles nor ::backdrop,
+   so a viewport-sized shadow is the dimmer. */
 dialog[open] {
   position: fixed;
   inset: 0;
   height: fit-content;
   z-index: 100;
-  padding: var(--l);
   box-shadow: 0 0 0 100vmax var(--frost);
 }
 
@@ -95,11 +95,8 @@ dialog input {
   width: 100%;
 }
 
-/* flex gap, not margins: a hidden button adds no space */
+/* cabin's .body is the flex column (gap, not margins: a hidden button adds no space) */
 dialog form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--m);
   margin: 0;
 }
 
@@ -447,14 +444,42 @@ body[data-view="single"] #dots:not([hidden]) {
   overflow-y: auto;
 }
 
+/* Header search: the scene's own text (cabin: Sora 700 24px), no field chrome. */
+#palette-input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* Touch hides the search field (no keyboard pop on open): the header names the dialog. */
+#palette-title {
+  display: none;
+}
+
+/* Rows = the launcher's (flurry searchDialog.rs): cabin controls stacked --b apart. */
+#palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--b);
+}
+
 #palette-list li {
-  padding: var(--s) var(--m);
+  min-height: calc(32px + 2 * var(--m) + 2 * var(--b));
+  display: flex;
+  align-items: center;
+  padding: var(--m);
+  background: var(--glass);
+  border: var(--b) solid var(--dark4);
+  color: var(--light3);
+  font-weight: 700;
   cursor: pointer;
 }
 
-/* cabin's .active look */
+/* Keyboard cursor: cabin's list-selection outline (blue2), as in the launcher. */
 #palette-list li[data-active] {
-  background: var(--blue3);
+  outline: var(--b) solid var(--blue2);
+  outline-offset: calc(-1 * var(--b));
 }
 
 #palette-list li[data-default]::after {
@@ -510,11 +535,6 @@ body.touch dialog {
 
 body.touch dialog input {
   user-select: text;
-}
-
-/* Thumb reach: modals sit at the bottom (image preview keeps its own layout). */
-body.touch dialog[open]:not(#img-view) {
-  margin: auto auto calc(var(--l) + env(safe-area-inset-bottom));
 }
 
 body.touch #board {
@@ -663,6 +683,10 @@ body.touch #palette-input {
 
 /* Mobile "[New plan]": the search field comes back as the name field. */
 body.touch #palette[data-naming] #palette-input {
+  display: block;
+}
+
+body.touch #palette:not([data-naming]) #palette-title {
   display: block;
 }
 

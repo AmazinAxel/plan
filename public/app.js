@@ -1059,6 +1059,11 @@ function openPalette() {
   let naming = false;
   delete dlg.dataset.naming;
   input.placeholder = "Search";
+  // Launcher-style header: the active plan's background, blurred by cabin's
+  // .scene (already cached by showBackground/prewarm). None = plain card.
+  const bg = activePlan()?.background;
+  if (bg) $("palette-scene").style.setProperty("--img", `url(${JSON.stringify(bg)})`);
+  else $("palette-scene").style.removeProperty("--img");
   // On the default "Plan", start on the second row; elsewhere start on "Plan".
   const defaultIndex = state.data.plans.findIndex((p) => p.name === "Plan");
   // Touch has no keyboard cursor (rows act on tap): nothing highlighted, ever.
