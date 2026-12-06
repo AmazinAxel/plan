@@ -441,6 +441,29 @@ body[data-view="single"] #dots:not([hidden]) {
   max-height: 60vh;
 }
 
+/* This app only: header half flurry's height (16 + 32 + 16, not 48 + 32 + 48). */
+dialog .scene {
+  padding-block: var(--l);
+}
+
+/* No dark rim: cabin's blurred layers stop at the box, so blur fades their edge into
+   the card's dark1. As in backgroundSection.rs (tint out to the card's padding, over
+   the blur's bleed), the layers overshoot far enough that the fade lands outside, and
+   the scene clips to the card's padding box. The rows come after it (positioned) so
+   the glow sits under them, as in flurry's vbox. */
+dialog .scene::before,
+dialog .scene::after {
+  inset: calc(-3 * var(--l));
+}
+
+dialog .scene {
+  clip-path: inset(calc(-1 * var(--l)));
+}
+
+dialog .scene ~ * {
+  position: relative;
+}
+
 /* Touch hides the search field (no keyboard pop on open): the header names the dialog. */
 #palette-title {
   display: none;
