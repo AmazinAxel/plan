@@ -91,10 +91,6 @@ dialog::backdrop {
   background: transparent;
 }
 
-dialog input {
-  width: 100%;
-}
-
 /* cabin's .body is the flex column (gap, not margins: a hidden button adds no space) */
 dialog form {
   margin: 0;
