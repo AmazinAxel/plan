@@ -225,7 +225,8 @@ function render() {
   // Plan switch: its sections arrive prebuilt (parked, images decoded) but not
   // laid out. Single view lays out only the visible list in the switching
   // frame; the hidden ones go cold until idle, as with the keyboard.
-  if (plan.id !== renderedPlanId) {
+  const switched = plan.id !== renderedPlanId;
+  if (switched) {
     if (renderedPlanId && state.isTouch && body.dataset.view === "single") { body.classList.add("cold"); idle(uncold); }
     renderedPlanId = plan.id;
   }
@@ -243,6 +244,14 @@ function render() {
   listEls.forEach((el, id) => { scrolls[id] = el.lastChild.scrollTop; });
   const boardScrollLeft = board.scrollLeft;
   let moved = false;
+  // Scroll offsets to restore, written only once the board is final (end of
+  // render). Servo lays out AND paints on every scroll write: one inside the
+  // loop below put a half-built board on screen for a frame (on a plan switch:
+  // old and new lists side by side, the old background behind them).
+  const tops = [];
+  // Desktop single view: inactive lists are display: none, so no scroller to
+  // write to (the write would only cost Servo a layout).
+  const deskSingle = !state.isTouch && body.dataset.view === "single" && !body.classList.contains("dragging");
   // Lists and entries are reconciled by id against what's already on screen and
   // only what differs is touched — a selection move flips two attributes. Every
   // DOM call costs (Servo especially: each is a binding crossing, each write
@@ -297,11 +306,10 @@ function render() {
       moved = true;
       board.insertBefore(el, at ?? null);
       const top = scrolls[l.id] ?? el._scroll;
-      if (top != null) ul.scrollTop = top;
+      if (top && !(deskSingle && !sel)) tops.push([ul, top]); // fresh scroller starts at 0
     }
   });
   park(oldLists, scrolls);
-  if (moved) board.scrollLeft = boardScrollLeft;
 
   renderDots(plan);
   attachSortables();
@@ -312,6 +320,17 @@ function render() {
   const docTitle = !plan.name ? "plan" : isDefault ? "Plan" : `${plan.name} plan`;
   if (document.title !== docTitle) document.title = docTitle;
   showBackground(plan.background);
+
+  // Last, with board and background final, so each Servo scroll write paints the
+  // finished frame. A switched-to plan starts at its first list (selection 0).
+  // No mid-render layout happened, so the board kept its offset unless a plan
+  // switch or reordering changed its content: one read (one layout), and a
+  // write only when the offset actually has to change.
+  if (moved) {
+    const left = switched ? 0 : boardScrollLeft;
+    if (board.scrollLeft !== left) board.scrollLeft = left;
+  }
+  for (const [ul, top] of tops) ul.scrollTop = top;
 }
 
 // A plan change drops the old background at once. A loaded one goes straight in;

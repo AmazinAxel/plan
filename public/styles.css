@@ -439,7 +439,7 @@ body[data-view="single"] #dots:not([hidden]) {
 
 /* This app only: header half flurry's height (16 + 32 + 16, not 48 + 32 + 48). */
 dialog .scene {
-  padding-block: var(--l);
+  padding-block: calc(var(--l) + var(--m));
 }
 
 /* Touch hides the search field (no keyboard pop on open): the header names the dialog. */
