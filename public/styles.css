@@ -64,17 +64,6 @@ body {
   scrollbar-color: var(--dark4) transparent;
 }
 
-/* Inline icons carry only viewBox + paths; stroke look lives here. Square caps. */
-svg {
-  display: block;
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 3;
-  stroke-linecap: square;
-}
-
 /* cabin's dialog card (same as the site's modals: top edge where a 700px card would sit;
    touch: bottom-centered, cabin's thumb-reach rule via body.touch), content in a cabin
    `.body` form. Dimmed by hand: Servo renders neither the UA modal styles nor ::backdrop,
@@ -307,7 +296,8 @@ body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
   aspect-ratio: var(--w) / var(--h);
 }
 
-/* full-screen image preview */
+/* full-screen image preview: non-modal (show()), dimmed board showing through;
+   on touch it ends above the bottom bar, which swaps in the preview buttons */
 #img-view {
   margin: 0;
   width: 100vw;
@@ -317,7 +307,7 @@ body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
   max-height: none;
   padding: 0;
   border: 0;
-  background: color-mix(in srgb, var(--dark1) 85%, transparent);
+  background: var(--frost);
   box-shadow: none;
   overflow: hidden;
 }
@@ -338,7 +328,11 @@ body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
   padding: var(--l);
 }
 
+/* journal.css entry-image frame: blue2 outline held off the picture by --m
+   (wrapper padding --l leaves room for gap + border) */
 #img-view-img {
+  outline: var(--b) solid var(--blue2);
+  outline-offset: var(--m);
   max-height: 100%;
   object-fit: contain;
 }
@@ -503,7 +497,6 @@ dialog .scene {
 #actions,
 .list-add,
 .list-del,
-#img-actions,
 .confirm-btn {
   display: none;
 }
@@ -595,10 +588,13 @@ body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
   display: grid;
 }
 
+/* One inset for every edge (bottom/top and right): button centered on the row it
+   overlays (a row = 2 * --m + 1lh), icon equally far from both list edges. */
 .list-add,
 .list-del {
   position: absolute;
-  right: var(--m);
+  --inset: calc((2 * var(--m) + 1lh - var(--btn)) / 2);
+  right: var(--inset);
   z-index: 1;
   place-items: center;
   width: var(--btn);
@@ -608,11 +604,11 @@ body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
 }
 
 .list-add {
-  bottom: calc((2 * var(--m) + 1lh - var(--btn)) / 2);
+  bottom: var(--inset);
 }
 
 .list-del {
-  top: calc((2 * var(--m) + 1lh - var(--btn)) / 2);
+  top: var(--inset);
 }
 
 /* Entries swipe sideways (setupTouch): browser pans vertically only. */
@@ -629,30 +625,42 @@ body.touch .list {
   max-height: 100%;
 }
 
-/* The preview covers #actions, so it carries its own copy of the bottom bar. */
-body.touch #img-actions {
-  display: flex;
-  flex: 0 0 auto;
-  justify-content: center;
-  align-items: center;
-  gap: var(--s);
-  height: var(--bar);
-  padding: 0 var(--m);
-  border-top: var(--b) solid var(--dark3);
-  background: var(--dark2);
+body.touch #img-view {
+  height: calc(100dvh - var(--bar) - var(--b));
 }
 
-body.touch #img-actions button {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 180px;
-  height: var(--btn);
-  font-size: 12px;
-  padding: 0 var(--m);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Preview open: bar keeps its size, plan name hidden (visibility: no reflow),
+   normal icons swapped for copy / delete. */
+#actions .img-act,
+body[data-mode="image"] #actions button:not(.img-act) {
+  display: none;
 }
+
+body[data-mode="image"] #actions .img-act {
+  display: grid;
+}
+
+body[data-mode="image"] #m-palette {
+  visibility: hidden;
+}
+
+/* Icons: flurry spec (16 grid, filled), served from amazinaxel.com/media/icons (CORS
+   open there). Mask, not <img>: the shape takes the button's currentColor. */
+.ico {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--i) center / contain no-repeat;
+}
+
+.ico-undo { --i: url(https://amazinaxel.com/media/icons/undo.svg); }
+.ico-redo { --i: url(https://amazinaxel.com/media/icons/redo.svg); }
+.ico-new-list { --i: url(https://amazinaxel.com/media/icons/new-list.svg); }
+.ico-view { --i: url(https://amazinaxel.com/media/icons/view.svg); }
+.ico-copy { --i: url(https://amazinaxel.com/media/icons/copy.svg); }
+.ico-trash { --i: url(https://amazinaxel.com/media/icons/trash.svg); }
+.ico-plus { --i: url(https://amazinaxel.com/media/icons/plus.svg); }
 
 /* icon buttons: fixed --btn squares, icon centered */
 #actions button {

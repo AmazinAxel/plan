@@ -840,8 +840,8 @@ function dropIfEmpty(plan) {
   state.selection = { listIndex: 0, entryIndex: -1 };
 }
 
-const ICON_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.12 8.5L7 20h10l.88-11.5"/></svg>';
-const ICON_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_TRASH = '<span class="ico ico-trash" aria-hidden="true"></span>';
+const ICON_PLUS = '<span class="ico ico-plus" aria-hidden="true"></span>';
 
 function listButton(cls, label, icon, fn) {
   const b = document.createElement("button");
@@ -1460,6 +1460,7 @@ document.addEventListener("paste", (e) => {
 
 // ---------- image preview ----------
 let imgView = null; // { id, listId, entryId } while the preview is open
+const imgActs = {}; // copy / remove, for the touch bar (#actions) while the preview is open
 
 function openImageView(listId, entryId) {
   const found = findEntry(listId, entryId);
@@ -1467,7 +1468,12 @@ function openImageView(listId, entryId) {
   imgView = { id: found.entry.image, listId, entryId };
   $("img-view-img").src = imgSrc(found.entry.image);
   setMode("image");
-  $("img-view").showModal();
+  // Non-modal: on touch the preview stops above the bottom bar, which swaps its
+  // buttons for the preview ones (CSS on data-mode) instead of a second bar.
+  // Board stays covered (no taps reach it); keys reach the dialog via focus.
+  const dlg = $("img-view");
+  dlg.show();
+  dlg.focus();
 }
 
 // Clicking/tapping an entry's image opens it, and selects the entry so the
@@ -1496,7 +1502,18 @@ function openImageViewFromNode(imgEl) {
       c.getContext("2d").drawImage(img, 0, 0);
       c.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/png");
     });
-    navigator.clipboard?.write([new ClipboardItem({ "image/png": png })]).catch(() => {});
+    if (!navigator.clipboard?.write) {
+      // Servo (flurry sideview): no clipboard.write. Hand the PNG to the host on its
+      // console channel (\u0002 prefix, base64); it offers the bytes as image/png.
+      // Elsewhere the line is just an unread console log.
+      png.then((b) => {
+        const r = new FileReader();
+        r.onload = () => console.log("\u0002" + r.result.slice(r.result.indexOf(",") + 1));
+        r.readAsDataURL(b);
+      }, () => {});
+      return;
+    }
+    navigator.clipboard.write([new ClipboardItem({ "image/png": png })]).catch(() => {});
   };
   const remove = () => {
     if (!imgView) return;
@@ -1516,8 +1533,8 @@ function openImageViewFromNode(imgEl) {
     $("img-view-img").removeAttribute("src");
     setMode("normal");
   });
-  fastTap($("img-open"), openTab);
-  fastTap($("img-del"), remove);
+  imgActs.copy = copy;
+  imgActs.remove = remove;
 })();
 
 // Clicking anywhere while not editing ends the Enter-chain burst.
@@ -1872,9 +1889,16 @@ function setupTouch() {
     "new-list": newList,
     view: toggleView,
     undo: commitThen(undo),
-    redo: commitThen(redo)
+    redo: commitThen(redo),
+    "img-del": () => imgActs.remove()
   };
   fastTap($("actions"), (e) => acts[e.target.closest("button")?.dataset.act]?.());
+  // Copy on click, not press: a touch pointerdown is no user activation and iOS
+  // refuses clipboard writes without one. Kept out of the bar's fastTap (which
+  // would swallow this click).
+  const copyBtn = $("actions").querySelector("[data-act=img-copy]");
+  copyBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  copyBtn.addEventListener("click", () => imgActs.copy());
   fastTap($("m-palette"), openPalette);
 }
 
@@ -1892,7 +1916,7 @@ window.addEventListener("keydown", (e) => {
 // the picture or the action bar — attachBackdropClose's `target === dialog`
 // test would miss the letterboxing around a contained image.
 $("img-view").addEventListener("pointerdown", (e) => {
-  if (e.target === $("img-view-img") || e.target.closest("#img-actions")) return;
+  if (e.target === $("img-view-img")) return;
   if (state.isTouch) swallowNextClick();
   $("img-view").close();
 });
