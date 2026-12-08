@@ -151,7 +151,7 @@ body.dragging-scroll .entries {
 /* Rows (header + entries) share one padding, so text lines up and the mobile
    buttons can be centered on any row (see .list-add). */
 .list-name,
-.entry {
+li.entry {
   padding: var(--m);
   /* long-press drags; it must not select text (fields re-enable below) */
   user-select: none;
@@ -190,7 +190,7 @@ body.dragging-scroll .entries {
   overscroll-behavior: contain;
 }
 
-.entry {
+li.entry {
   word-break: break-word;
   white-space: pre-wrap;
   cursor: pointer;
@@ -474,11 +474,6 @@ dialog .scene {
   outline-offset: 0;
 }
 
-#palette-list li[data-default]::after {
-  content: " ★";
-  color: var(--light3);
-}
-
 #palette[data-naming] #palette-list {
   display: none;
 }
@@ -551,8 +546,16 @@ body.touch.kb #topbar {
   display: none;
 }
 
+/* One gap everywhere in the bar: (--bar - --btn) / 2 = --m above/below the
+   buttons, the same --m right of the last one, between them, and left of the
+   plan name (no padding of its own on the edge side: name gets the width). */
+body.touch #topbar {
+  padding: 0 var(--m);
+  gap: var(--m);
+}
+
 body.touch #m-palette {
-  padding: var(--s) var(--m);
+  padding: var(--s) 0;
   cursor: pointer;
   min-width: 0;
   overflow: hidden;
@@ -563,7 +566,7 @@ body.touch #m-palette {
 body.touch #actions {
   display: flex;
   align-items: center;
-  gap: var(--s);
+  gap: var(--m);
   margin-left: auto;
 }
 
@@ -588,31 +591,33 @@ body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
   display: grid;
 }
 
-/* One inset for every edge (bottom/top and right): button centered on the row it
-   overlays (a row = 2 * --m + 1lh), icon equally far from both list edges. */
+/* The button is the row's content box (1lh square, the row's own font), sat in
+   the row's --m padding: --m clear of the list border on the right and of the
+   row's top and bottom edges, even on a one-line row. */
 .list-add,
 .list-del {
   position: absolute;
-  --inset: calc((2 * var(--m) + 1lh - var(--btn)) / 2);
-  right: var(--inset);
+  right: var(--m);
   z-index: 1;
   place-items: center;
-  width: var(--btn);
-  height: var(--btn);
+  width: 1lh;
+  height: 1lh;
   padding: 0;
   background: var(--dark2);
 }
 
+/* cabin buttons use line-height: normal; 1lh must be the entry row's 27px */
 .list-add {
-  bottom: var(--inset);
+  bottom: var(--m);
+  line-height: inherit;
 }
 
 .list-del {
-  top: var(--inset);
+  top: var(--m);
 }
 
 /* Entries swipe sideways (setupTouch): browser pans vertically only. */
-body.touch .entry {
+body.touch li.entry {
   touch-action: pan-y;
 }
 
@@ -644,23 +649,15 @@ body[data-mode="image"] #m-palette {
   visibility: hidden;
 }
 
-/* Icons: flurry spec (16 grid, filled), served from amazinaxel.com/media/icons (CORS
-   open there). Mask, not <img>: the shape takes the button's currentColor. */
+/* Icons: flurry spec (16 grid, filled), paths copied inline from
+   amazinaxel.com/media/icons (index.html, ICON_* in app.js). Inline, not a CSS
+   mask: mobile engines without unprefixed `mask` drew a filled square. */
 .ico {
   display: block;
   width: 16px;
   height: 16px;
-  background: currentColor;
-  mask: var(--i) center / contain no-repeat;
+  fill: currentColor;
 }
-
-.ico-undo { --i: url(https://amazinaxel.com/media/icons/undo.svg); }
-.ico-redo { --i: url(https://amazinaxel.com/media/icons/redo.svg); }
-.ico-new-list { --i: url(https://amazinaxel.com/media/icons/new-list.svg); }
-.ico-view { --i: url(https://amazinaxel.com/media/icons/view.svg); }
-.ico-copy { --i: url(https://amazinaxel.com/media/icons/copy.svg); }
-.ico-trash { --i: url(https://amazinaxel.com/media/icons/trash.svg); }
-.ico-plus { --i: url(https://amazinaxel.com/media/icons/plus.svg); }
 
 /* icon buttons: fixed --btn squares, icon centered */
 #actions button {
@@ -689,13 +686,22 @@ body.touch #palette[data-naming] #palette-input {
 
 body.touch #palette:not([data-naming]) #palette-title {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Keyboard up: the board's own --l bottom padding is the only gap above the
-   keyboard, the dots (--s + --m + --s = --l tall) sitting inside it, as on
-   desktop, instead of stacking their own strip under it. */
+/* Touch: the plan list never scrolls; the card grows to fit every plan. */
+body.touch #palette,
+body.touch #palette-list {
+  max-height: none;
+  overflow: visible;
+}
+
+/* Keyboard up: no dots (less to look at while typing; no swiping then anyway).
+   The board's own --l bottom padding is the only gap above the keyboard. */
 body.touch.kb #dots {
-  margin-top: calc(-1 * var(--l));
+  display: none;
 }
 
 /* Same margin follow() keeps (EDGE_PAD), so the browser's scroll-to-focused-field

@@ -833,15 +833,23 @@ function deleteEntry(target) {
 
 // A plan lives as long as it has lists: once its last list goes, the plan goes
 // too (except the protected "Plan") and "Plan" becomes active.
+// Where a freshly opened plan starts: desktop lands on the first list's first
+// entry (saves a Down press), the header if that list is empty. Touch keeps the
+// header (selection is invisible there; it only steers fallbacks).
+function startSelection() {
+  const first = activePlan()?.lists[0];
+  return { listIndex: 0, entryIndex: !state.isTouch && first?.entries.length ? 0 : -1 };
+}
+
 function dropIfEmpty(plan) {
   if (plan.lists.length || plan.name === "Plan") return;
   state.data.plans = state.data.plans.filter((p) => p.id !== plan.id);
   state.data.activePlanId = state.data.plans.find((p) => p.name === "Plan").id;
-  state.selection = { listIndex: 0, entryIndex: -1 };
+  state.selection = startSelection();
 }
 
-const ICON_TRASH = '<span class="ico ico-trash" aria-hidden="true"></span>';
-const ICON_PLUS = '<span class="ico ico-plus" aria-hidden="true"></span>';
+const ICON_TRASH = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M6 1H10V3H13V5H3V3H6Z M5 7H11V15H5Z M7 9V13H9V9Z"/></svg>';
+const ICON_PLUS = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1H9V7H15V9H9V15H7V9H1V7H7Z"/></svg>';
 
 function listButton(cls, label, icon, fn) {
   const b = document.createElement("button");
@@ -1071,35 +1079,39 @@ function confirmModal(text, onYes) {
   dlg.showModal();
 }
 
-function fuzzyMatch(query, name) {
-  query = query.toLowerCase(); name = name.toLowerCase();
-  let qi = 0;
-  for (let i = 0; i < name.length && qi < query.length; i++) if (name[i] === query[qi]) qi++;
-  return qi === query.length;
-}
+// flurry's launcher match (apps.rs starts_with_ci): the name starts with the query, any case.
+const startsWithCi = (name, query) => name.slice(0, query.length).toLowerCase() === query.toLowerCase();
 
-function openPalette() {
+// `name`: open straight on the new-plan name field (Ctrl+N).
+function openPalette(name = false) {
   const dlg = $("palette");
   const input = $("palette-input");
   const list = $("palette-list");
   input.value = "";
-  // Mobile hides the search field, so "[New plan]" with no query brings it back
-  // as a name field (see createNew).
+  // Naming a new plan: the search field becomes the name field (see startNaming).
   let naming = false;
   delete dlg.dataset.naming;
   dlg.classList.remove("entry");
   input.removeAttribute("maxlength");
   setScene(dlg);
+  // Touch hides the search field; the header names the plan you are on.
+  $("palette-title").textContent = activePlan().name || "—";
   // On the default "Plan", start on the second row; elsewhere start on "Plan".
   const defaultIndex = state.data.plans.findIndex((p) => p.name === "Plan");
   // Touch has no keyboard cursor (rows act on tap): nothing highlighted, ever.
   let highlighted = state.isTouch ? -1 : activePlan().name === "Plan" ? 1 : Math.max(0, defaultIndex);
   setMode("palette");
 
-  const matching = () => state.data.plans.filter((p) => !input.value || fuzzyMatch(input.value, p.name));
-  // "[New plan]" is appended after all matches, at index matches.length, but
-  // only while a query is typed (always on mobile, which has no search field).
-  const showNew = () => state.isTouch || !!input.value.trim();
+  // flurry's launcher (searchDialog.rs): plans whose name starts with the query,
+  // shortest first, five at most. Empty query: every plan, in order.
+  const matching = () => {
+    const q = input.value;
+    if (!q) return state.data.plans;
+    return state.data.plans.filter((p) => startsWithCi(p.name, q)).sort((a, b) => a.name.length - b.name.length).slice(0, 5);
+  };
+  // Touch has no Ctrl+N (nor search field): "[New plan]" is appended after all
+  // plans, at index matches.length.
+  const showNew = () => state.isTouch;
   const count = () => matching().length + (showNew() ? 1 : 0);
   const refresh = () => {
     const matches = matching();
@@ -1110,7 +1122,6 @@ function openPalette() {
       const li = document.createElement("li");
       li.textContent = p.name || "—";
       li.dataset.planId = p.id;
-      if (p.name === "Plan") li.dataset.default = "";
       if (i === highlighted) li.dataset.active = "";
       fastTap(li, () => pick(p.id));
       list.appendChild(li);
@@ -1119,32 +1130,33 @@ function openPalette() {
     const newLi = document.createElement("li");
     newLi.textContent = "[New plan]";
     if (highlighted === matches.length) newLi.dataset.active = "";
-    fastTap(newLi, createNew);
+    fastTap(newLi, startNaming);
     list.appendChild(newLi);
   };
 
   const pick = (planId) => {
     state.data.activePlanId = planId;
-    state.selection = { listIndex: 0, entryIndex: -1 };
+    state.selection = startSelection();
     save();
     ac.abort(); dlg.close(); setMode("normal"); render();
   };
 
+  // Becomes flurry's Focus menu: header-only 400px card, 60 chars max. Keeps
+  // what was typed. On touch, focused inside the tap itself so the soft keyboard
+  // comes up at once.
+  const startNaming = () => {
+    naming = true;
+    dlg.dataset.naming = "";
+    dlg.classList.add("entry");
+    input.maxLength = 60;
+    input.focus();
+  };
+
   const createNew = () => {
-    if (!input.value.trim()) {
-      // Mobile, no query: ask for the name. Focused inside the tap itself so the
-      // soft keyboard comes up at once.
-      if (!state.isTouch) return;
-      naming = true;
-      // Becomes flurry's Focus menu: header-only 400px card, 60 chars max.
-      dlg.dataset.naming = "";
-      dlg.classList.add("entry");
-      input.maxLength = 60;
-      input.focus();
-      return;
-    }
+    const name = input.value.trim();
+    if (!name) return;
     pushHistory();
-    const p = { id: uuid(), name: input.value.trim(), lists: [{ id: uuid(), name: "", entries: [] }] };
+    const p = { id: uuid(), name, lists: [{ id: uuid(), name: "", entries: [] }] };
     state.data.plans.push(p);
     pick(p.id);
     editList(0, true, true);
@@ -1168,11 +1180,20 @@ function openPalette() {
   const ac = new AbortController();
   const signal = ac.signal;
   input.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "n") { e.preventDefault(); if (!naming) startNaming(); return; }
     if (naming) {
       if (e.key === "Enter") { e.preventDefault(); createNew(); }
       return;
     }
     const matches = matching();
+    // Ctrl+digit picks that row, as in flurry's search dialogs (plain digits are typed)
+    const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code)?.[2];
+    if (digit && e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      const p = matches[digit - 1];
+      if (p) pick(p.id);
+      return;
+    }
     const total = count();
     // Ctrl+J/K as in flurry's search dialogs (plain letters are typed)
     const down = e.key === "ArrowDown" || e.key === "J" || (e.ctrlKey && e.key === "j");
@@ -1186,15 +1207,23 @@ function openPalette() {
     }
     else if (e.key === "Enter") {
       e.preventDefault();
-      if (showNew() && highlighted === matches.length) createNew();
+      if (showNew() && highlighted === matches.length) startNaming();
       else if (matches[highlighted]) pick(matches[highlighted].id);
     }
   }, { signal });
-  input.addEventListener("input", () => { if (!naming) { highlighted = state.isTouch ? -1 : 0; refresh(); } }, { signal });
+  input.addEventListener("input", () => {
+    if (naming) return;
+    highlighted = state.isTouch ? -1 : 0;
+    // A lone match switches by itself, no Enter (flurry's launcher)
+    const matches = matching();
+    if (input.value && matches.length === 1) pick(matches[0].id);
+    else refresh();
+  }, { signal });
   dlg.addEventListener("close", () => { ac.abort(); if (body.dataset.mode === "palette") setMode("normal"); }, { signal });
   refresh();
   dlg.showModal();
-  input.focus();
+  if (name) startNaming();
+  else input.focus();
 }
 
 function openBg() {
@@ -1627,6 +1656,8 @@ document.addEventListener("keydown", (e) => {
     // Ctrl+Shift+V — remove the selected entry's image. Normal mode only, so it
     // doesn't shadow paste-as-plain-text while editing.
     else if (key === "v" && e.shiftKey) { e.preventDefault(); if (sel) detachImage(sel.list.id, sel.entry.id); }
+    // Ctrl+N: new plan, straight on its name field
+    else if (key === "n") { e.preventDefault(); openPalette(true); }
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return; // let browser shortcuts (Ctrl+R, etc.) through
   if (e.key !== "Enter") state.chainArmed = false; // anything but a straight Enter run ends the burst
@@ -1899,7 +1930,7 @@ function setupTouch() {
   const copyBtn = $("actions").querySelector("[data-act=img-copy]");
   copyBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
   copyBtn.addEventListener("click", () => imgActs.copy());
-  fastTap($("m-palette"), openPalette);
+  fastTap($("m-palette"), () => openPalette());
 }
 
 // Backdrop click closes a dialog (mobile expectation).
@@ -2018,6 +2049,7 @@ async function loadData() {
   }
   if (!data) { await reveal(); setTimeout(loadData, 3000); return; }
   state.data = data;
+  state.selection = startSelection();
   if (state.isTouch || innerWidth < 600) body.dataset.view = "single";
   setupTouch();
   render();
