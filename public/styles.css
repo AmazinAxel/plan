@@ -175,6 +175,11 @@ li.entry {
   transition: border-bottom-color 0.15s var(--ease);
 }
 
+/* touch empty list: header is the whole list (trash centered in it), no divider */
+body.touch .list[data-empty] .list-name {
+  border-bottom: none;
+}
+
 .list-name:empty::after {
   content: "—";
   color: var(--light3);
@@ -616,7 +621,11 @@ body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
 }
 
 .list-del {
-  top: var(--gap);
+  /* centered in the empty list (header row + the empty .entries' --s drop strip),
+     same distance from the right */
+  --inset: calc((2 * var(--m) + 1lh + var(--s) - var(--btn)) / 2);
+  top: var(--inset);
+  right: var(--inset);
 }
 
 /* Entries swipe sideways (setupTouch): browser pans vertically only. */
