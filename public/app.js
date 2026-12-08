@@ -1519,31 +1519,42 @@ function openImageViewFromNode(imgEl) {
   // copy, with no round-trip.
   const openTab = () => { if (imgView) window.open(imgSrc(imgView.id), "_blank", "noopener"); };
   // Re-encode the shown picture as PNG, the one image type every browser's
-  // clipboard accepts. The Promise form keeps the write inside the keypress's
-  // user activation (Safari requires it).
+  // clipboard accepts. Encoded ahead (idle after the picture loads) so the tap writes a
+  // ready Blob: Android WebViews (Via) reject the Promise-valued ClipboardItem.
+  // Not ready yet: Promise form, then the awaited Blob if that is refused.
+  const encode = (img) => new Promise((resolve, reject) => {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    c.getContext("2d").drawImage(img, 0, 0);
+    c.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/png");
+  });
   const copy = () => {
     const img = $("img-view-img");
     if (!imgView || !img.naturalWidth) return;
-    const png = new Promise((resolve, reject) => {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      c.getContext("2d").drawImage(img, 0, 0);
-      c.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/png");
-    });
+    const png = imgView.png || encode(img);
     if (!navigator.clipboard?.write) {
       // Servo (flurry sideview): no clipboard.write. Hand the PNG to the host on its
       // console channel (\u0002 prefix, base64); it offers the bytes as image/png.
       // Elsewhere the line is just an unread console log.
-      png.then((b) => {
+      Promise.resolve(png).then((b) => {
         const r = new FileReader();
         r.onload = () => console.log("\u0002" + r.result.slice(r.result.indexOf(",") + 1));
         r.readAsDataURL(b);
       }, () => {});
       return;
     }
-    navigator.clipboard.write([new ClipboardItem({ "image/png": png })]).catch(() => {});
+    const write = (v) => navigator.clipboard.write([new ClipboardItem({ "image/png": v })]);
+    write(png).catch(() => Promise.resolve(png).then(write)).catch((e) => console.warn("copy failed", e));
   };
+  // Pre-encode once the preview's picture has decoded, off the open's frame.
+  $("img-view-img").addEventListener("load", () => {
+    const view = imgView, img = $("img-view-img");
+    if (!view || view.png) return;
+    (window.requestIdleCallback || setTimeout)(() => {
+      if (imgView === view && img.naturalWidth) encode(img).then((b) => { if (imgView === view) view.png = b; }, () => {});
+    });
+  });
   const remove = () => {
     if (!imgView) return;
     const { listId, entryId } = imgView;

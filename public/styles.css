@@ -3,8 +3,8 @@
    This sheet uses those tokens directly (no aliases, no raw colors or spacing) and
    only adds what a full-screen board needs. Rules: AGENTS.md "Styling". */
 :root {
-  /* outer size of every mobile chrome button: 32px icon + cabin padding + border (= polar Launcher row) */
-  --btn: calc(32px + 2 * var(--m) + 2 * var(--b));
+  /* outer size of every mobile chrome button: 16px icon + cabin padding + border */
+  --btn: calc(16px + 2 * var(--m) + 2 * var(--b));
   /* top bar height (border excluded) */
   --bar: calc(var(--btn) + 2 * var(--gap));
   /* gap around every chrome button: room for cabin's selected frame (--m off the button, --b thick) */
@@ -104,8 +104,8 @@ dialog form {
   border: none;
   padding: 0;
   font-weight: 700;
-  /* Sora cap height (0.7em) = icon ink height (14 units at 32px = 28px) */
-  font-size: 40px;
+  /* sized to the bar (pre-icon-change size; bar is back near its old height) */
+  font-size: 28px;
   cursor: default;
   color: var(--blue2);
 }
@@ -648,7 +648,7 @@ body[data-mode="image"] #actions .img-act {
   display: grid;
 }
 
-body[data-mode="image"] #m-palette {
+body.touch[data-mode="image"] #m-palette {
   visibility: hidden;
 }
 
@@ -657,8 +657,8 @@ body[data-mode="image"] #m-palette {
    mask: mobile engines without unprefixed `mask` drew a filled square. */
 .ico {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 16px;
+  height: 16px;
   fill: currentColor;
 }
 
