@@ -3,10 +3,12 @@
    This sheet uses those tokens directly (no aliases, no raw colors or spacing) and
    only adds what a full-screen board needs. Rules: AGENTS.md "Styling". */
 :root {
-  /* outer size of every mobile chrome button */
-  --btn: 40px;
+  /* outer size of every mobile chrome button: 32px icon + cabin padding + border (= polar Launcher row) */
+  --btn: calc(32px + 2 * var(--m) + 2 * var(--b));
   /* top bar height (border excluded) */
-  --bar: 56px;
+  --bar: calc(var(--btn) + 2 * var(--gap));
+  /* gap around every chrome button: room for cabin's selected frame (--m off the button, --b thick) */
+  --gap: calc(var(--m) + var(--b));
 }
 
 /* cabin paints html and body in different colors, so body's background stops
@@ -102,7 +104,8 @@ dialog form {
   border: none;
   padding: 0;
   font-weight: 700;
-  font-size: 28px;
+  /* Sora cap height (0.7em) = icon ink height (14 units at 32px = 28px) */
+  font-size: 40px;
   cursor: default;
   color: var(--blue2);
 }
@@ -271,7 +274,6 @@ body.touch:not([data-mode="insert"]) .entry[data-selected]:not([data-todo]) {
   background: none;
   text-align: inherit;
   /* cabin sets fields to line-height: normal (Sora 1.26 ≠ the board's 27px) */
-  line-height: inherit;
   user-select: text;
   -webkit-user-select: text;
 }
@@ -546,16 +548,20 @@ body.touch.kb #topbar {
   display: none;
 }
 
-/* One gap everywhere in the bar: (--bar - --btn) / 2 = --m above/below the
-   buttons, the same --m right of the last one, between them, and left of the
-   plan name (no padding of its own on the edge side: name gets the width). */
+/* One gap everywhere in the bar: --gap (= (--bar - --btn) / 2) above/below the
+   buttons, right of the last one, between them, and left of the plan name.
+   Plan name stretches over the rest: one tap target up to the icons. */
 body.touch #topbar {
-  padding: 0 var(--m);
-  gap: var(--m);
+  padding: 0 var(--gap) 0 0;
+  gap: var(--gap);
 }
 
 body.touch #m-palette {
-  padding: var(--s) 0;
+  /* fills the bar left of the icons: whole strip is the tap target */
+  flex: 1 1 auto;
+  align-self: stretch;
+  text-align: left;
+  padding: 0 0 0 var(--gap);
   cursor: pointer;
   min-width: 0;
   overflow: hidden;
@@ -566,8 +572,8 @@ body.touch #m-palette {
 body.touch #actions {
   display: flex;
   align-items: center;
-  gap: var(--m);
-  margin-left: auto;
+  gap: var(--gap);
+  flex: none;
 }
 
 /* Phones only ever show one column, so multi view buys nothing there. */
@@ -591,29 +597,26 @@ body.touch:not([data-mode="insert"]) .list[data-empty] .list-del {
   display: grid;
 }
 
-/* The button is the row's content box (1lh square, the row's own font), sat in
-   the row's --m padding: --m clear of the list border on the right and of the
-   row's top and bottom edges, even on a one-line row. */
+/* Same --btn square as the bar icons, --gap clear of the list's inner edges
+   (right + bottom / top): one inset both ways, room for the selected frame. */
 .list-add,
 .list-del {
   position: absolute;
-  right: var(--m);
+  right: var(--gap);
   z-index: 1;
   place-items: center;
-  width: 1lh;
-  height: 1lh;
+  width: var(--btn);
+  height: var(--btn);
   padding: 0;
   background: var(--dark2);
 }
 
-/* cabin buttons use line-height: normal; 1lh must be the entry row's 27px */
 .list-add {
-  bottom: var(--m);
-  line-height: inherit;
+  bottom: var(--gap);
 }
 
 .list-del {
-  top: var(--m);
+  top: var(--gap);
 }
 
 /* Entries swipe sideways (setupTouch): browser pans vertically only. */
@@ -654,8 +657,8 @@ body[data-mode="image"] #m-palette {
    mask: mobile engines without unprefixed `mask` drew a filled square. */
 .ico {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 32px;
+  height: 32px;
   fill: currentColor;
 }
 

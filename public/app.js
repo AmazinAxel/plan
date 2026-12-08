@@ -848,7 +848,7 @@ function dropIfEmpty(plan) {
   state.selection = startSelection();
 }
 
-const ICON_TRASH = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M6 1H10V3H13V5H3V3H6Z M5 7H11V15H5Z M7 9V13H9V9Z"/></svg>';
+const ICON_TRASH = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1H11V3H15V5H1V3H5Z M3 7H5V13H11V7H13V15H3Z"/></svg>';
 const ICON_PLUS = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1H9V7H15V9H9V15H7V9H1V7H7Z"/></svg>';
 
 function listButton(cls, label, icon, fn) {
