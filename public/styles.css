@@ -110,9 +110,7 @@ dialog form {
   color: var(--blue2);
 }
 
-#topbar button:hover,
-#topbar button:focus,
-#topbar button:focus-visible {
+#topbar button:hover {
   outline: none;
   box-shadow: none;
   background: transparent;
