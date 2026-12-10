@@ -110,6 +110,14 @@ dialog form {
   color: var(--blue2);
 }
 
+#topbar button:hover,
+#topbar button:focus,
+#topbar button:focus-visible {
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+}
+
 @media (max-width: 400px) {
   #topbar {
     justify-content: flex-start;
