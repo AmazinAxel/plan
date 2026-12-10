@@ -204,12 +204,15 @@ function newEntryNode(e) {
 }
 
 // Brings a row's content up to date; true when it changed (row may resize).
+// Due tag (`.due`) goes first, above the text; caretOffsetFromPoint finds the
+// text node itself. The key carries the tag's label, so relative labels
+// (Today, 2d late) refresh when armDueTimer re-renders.
 function fillEntry(it, e) {
-  const k = `${e.text}\n${e.image}\n${e.imageSize}\n${e.todo}`;
+  const due = dueLabel(e.due);
+  const k = `${e.text}\n${e.image}\n${e.imageSize}\n${e.todo}\n${due?.text}\n${due?.late}`;
   if (it._k === k) return false;
   it.textContent = e.text;
-  // Appended after the text, so `it.firstChild` stays the text node that
-  // caretOffsetFromPoint measures against.
+  if (due) it.prepend(dueTag(due));
   if (e.image) it.appendChild(imgFor(e.image, e.imageSize));
   it.toggleAttribute("data-sep", isSep(e.text));
   it.toggleAttribute("data-todo", !!e.todo);
@@ -217,11 +220,20 @@ function fillEntry(it, e) {
   return true;
 }
 
+function dueTag({ text, late }) {
+  const tag = document.createElement("span");
+  tag.className = "due";
+  tag.textContent = text;
+  tag.toggleAttribute("data-late", late);
+  return tag;
+}
+
 let renderedPlanId = null;
 
 function render() {
   const plan = activePlan();
   if (!plan) { board.innerHTML = ""; listEls.clear(); entryEls.clear(); return; }
+  armDueTimer(plan);
   // Plan switch: its sections arrive prebuilt (parked, images decoded) but not
   // laid out. Single view lays out only the visible list in the switching
   // frame; the hidden ones go cold until idle, as with the keyboard.
@@ -539,14 +551,14 @@ function caretOffsetFromPoint(x, y, entryEl) {
     const range = document.caretRangeFromPoint(x, y);
     if (range) { node = range.startContainer; offset = range.startOffset; }
   }
-  if (node && node.nodeType === Node.TEXT_NODE && entryEl.contains(node)) return offset;
+  if (node && node.nodeType === Node.TEXT_NODE && node.parentNode === entryEl) return offset; // not the .due tag
 
   // WebKit (mobile Safari) returns null for a point inside an element with
   // user-select:none (every .entry), and Servo has neither hit-test and gives
   // text ranges no rects. Element boxes work everywhere: wrap each character in
   // a span (same line breaks), pick the caret gap nearest the point, put the
   // text node back. One layout; editEntry empties the row right after anyway.
-  const text = entryEl.firstChild;
+  const text = [...entryEl.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
   if (!text || text.nodeType !== Node.TEXT_NODE || !text.textContent) return null;
   const spans = [...text.textContent].map((ch) => Object.assign(document.createElement("span"), { textContent: ch }));
   text.replaceWith(...spans);
@@ -645,12 +657,13 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
   const it = entryEls.get(entry.id);
   // Only the text is replaced by the field — an attached image stays visible
   // while its entry is being edited.
-  const img = it.querySelector("img");
+  const img = it.querySelector("img"), tag = it.querySelector(".due");
   it.textContent = "";
   it._k = null;
   const input = document.createElement("textarea");
   input.value = entry.text;
   input.rows = 1;
+  if (tag) it.appendChild(tag);
   it.appendChild(input);
   if (img) it.appendChild(img);
   // Sized to its content; true when the height (line count) changed. Typing
@@ -724,7 +737,8 @@ function editEntry(listIndex, entryIndex, isNew = false, caretPos = null, chaina
   const onViewport = (rewrap) => { if (rewrap && resize(true)) relayout(it.parentNode); follow(); };
   if (state.isTouch) editFollow = onViewport;
   else window.addEventListener("resize", onViewport); // the event arg is truthy: a desktop resize can change the width
-  const stopKeep = () => { if (editFollow === onViewport) editFollow = null; window.removeEventListener("resize", onViewport); stopKeepFocus(); };
+  body.classList.add("ed-entry"); // touch: shows the floating date button (setupTouch)
+  const stopKeep = () => { body.classList.remove("ed-entry"); if (editFollow === onViewport) editFollow = null; window.removeEventListener("resize", onViewport); stopKeepFocus(); };
   const stopKeepFocus = keepFocusOnTabSwitch(input);
   let cancelled = false;
   let chain = false;
@@ -849,6 +863,7 @@ function dropIfEmpty(plan) {
 }
 
 const ICON_TRASH = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1H11V3H15V5H1V3H5Z M3 7H5V13H11V7H13V15H3Z"/></svg>';
+const ICON_CALENDAR = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M4 1H6V3H10V1H12V3H15V15H1V3H4Z M3 7H13V13H3Z M9 9H11V11H9Z"/></svg>';
 const ICON_PLUS = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M7 1H9V7H15V9H9V15H7V9H1V7H7Z"/></svg>';
 
 function listButton(cls, label, icon, fn) {
@@ -1259,6 +1274,270 @@ function openBg() {
   input.focus();
 }
 
+// ---------- due dates ----------
+// `Entry.due` = "YYYY-MM-DD" (all-day) or "YYYY-MM-DDTHH:MM" (local time).
+// Strings sort chronologically as-is (all-day before timed on the same day).
+// Reminders come from the server's /api/cal.ics feed (calendar app alarms).
+const DUE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/;
+const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const cap3 = (s) => s[0].toUpperCase() + s.slice(1, 3);
+const pad2 = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const dayDiff = (a, b) => Math.round((midnight(a) - midnight(b)) / 864e5);
+const fmtTime = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; // 24h always
+
+function dueDate(due) {
+  const m = DUE_RE.exec(due || "");
+  if (!m) return null;
+  return { date: new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)), timed: !!m[4] };
+}
+
+// Row tag: relative when near (Today / Tomorrow / Fri), absolute when far
+// (Dec 12), "2d late" once past. `late` = past the due time (timed) or day.
+function dueLabel(due, now = new Date()) {
+  const p = dueDate(due);
+  if (!p) return null;
+  const n = dayDiff(p.date, now);
+  let text;
+  if (n < 0) text = `${-n}d late`;
+  else if (n === 0) text = "Today";
+  else if (n === 1) text = "Tomorrow";
+  else if (n < 7) text = cap3(DAY_NAMES[p.date.getDay()]);
+  else text = `${cap3(MONTH_NAMES[p.date.getMonth()])} ${p.date.getDate()}${p.date.getFullYear() !== now.getFullYear() ? " " + p.date.getFullYear() : ""}`;
+  if (p.timed && n >= 0) text += " " + fmtTime(p.date);
+  return { text, late: p.timed ? p.date <= now : n < 0 };
+}
+
+// Dialog preview: always absolute ("Fri Dec 11, 9am").
+function dueLong(due) {
+  const { date, timed } = dueDate(due);
+  const y = date.getFullYear() !== new Date().getFullYear() ? " " + date.getFullYear() : "";
+  return `${cap3(DAY_NAMES[date.getDay()])} ${cap3(MONTH_NAMES[date.getMonth()])} ${date.getDate()}${y}${timed ? ", " + fmtTime(date) : ""}`;
+}
+
+// Free text → due string; "" = no date; null = unparseable. Accepts today/tom,
+// weekdays (mon, next fri), +3d / in 2w / 1m, dec 12 / 12 dec [2027], 12/25,
+// 2026-12-25, a bare day of month (25), plus an optional time anywhere
+// (9am, 9:30pm, 14:00, noon). Time alone = today, tomorrow if already past.
+function parseDue(input, now = new Date()) {
+  let s = input.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!s) return "";
+  let time = null, bad = false;
+  s = s.replace(/(?:^| )(?:at )?(noon|midnight|(\d{1,2})(?::(\d{2}))? ?(am|pm)|(\d{1,2}):(\d{2}))(?= |$)/, (_, all, h1, m1, ap, h2, m2) => {
+    let h, m;
+    if (all === "noon") [h, m] = [12, 0];
+    else if (all === "midnight") [h, m] = [0, 0];
+    else if (ap) { h = +h1; m = +(m1 || 0); if (h < 1 || h > 12) bad = true; h = h % 12 + (ap === "pm" ? 12 : 0); }
+    else { h = +h2; m = +m2; if (h > 23) bad = true; }
+    if (m > 59) bad = true;
+    time = [h, m];
+    return " ";
+  }).trim().replace(/^in /, "");
+  if (bad) return null;
+  const today = midnight(now);
+  const add = (days) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+  // Exact calendar date, or null when it rolls over (feb 30).
+  const exact = (y, mo, d) => { const t = new Date(y, mo, d); return t.getMonth() === ((mo % 12) + 12) % 12 && t.getDate() === d ? t : null; };
+  const monthOf = (w) => w.length >= 3 ? MONTH_NAMES.findIndex((n) => n.startsWith(w)) : -1;
+  // No year given: this year, or next once the day has passed.
+  const upcoming = (mo, d) => { const t = exact(today.getFullYear(), mo, d); return t && t < today ? exact(today.getFullYear() + 1, mo, d) : t; };
+  let date = null, m;
+  if (!s) {
+    if (!time) return null;
+    date = today;
+    if (time[0] * 60 + time[1] <= now.getHours() * 60 + now.getMinutes()) date = add(1);
+  }
+  else if (/^(today|tod|now)$/.test(s)) date = today;
+  else if (/^(tomorrow|tom|tmr|tmrw)$/.test(s)) date = add(1);
+  else if (s === "next week") date = add(7);
+  else if ((m = /^\+?(\d+) ?(d|days?|w|wks?|weeks?|m|mos?|months?)$/.exec(s))) {
+    const n = +m[1];
+    if (m[2][0] === "d") date = add(n);
+    else if (m[2][0] === "w") date = add(7 * n);
+    else date = new Date(today.getFullYear(), today.getMonth() + n, Math.min(today.getDate(), new Date(today.getFullYear(), today.getMonth() + n + 1, 0).getDate()));
+  }
+  else if ((m = /^(next )?([a-z]{2,})$/.exec(s)) && DAY_NAMES.some((n) => n.startsWith(m[2]))) {
+    const diff = (DAY_NAMES.findIndex((n) => n.startsWith(m[2])) - today.getDay() + 7) % 7;
+    date = add(m[1] && diff === 0 ? 7 : diff);
+  }
+  else if ((m = /^([a-z]+) (\d{1,2})(?:,? (\d{4}))?$/.exec(s)) && monthOf(m[1]) >= 0) {
+    date = m[3] ? exact(+m[3], monthOf(m[1]), +m[2]) : upcoming(monthOf(m[1]), +m[2]);
+  }
+  else if ((m = /^(\d{1,2}) ([a-z]+)(?: (\d{4}))?$/.exec(s)) && monthOf(m[2]) >= 0) {
+    date = m[3] ? exact(+m[3], monthOf(m[2]), +m[1]) : upcoming(monthOf(m[2]), +m[1]);
+  }
+  else if ((m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(s))) {
+    date = m[3] ? exact(m[3].length === 2 ? 2000 + +m[3] : +m[3], m[1] - 1, +m[2]) : upcoming(m[1] - 1, +m[2]);
+  }
+  else if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) date = exact(+m[1], m[2] - 1, +m[3]);
+  else if ((m = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(s))) {
+    // Bare day of month: this month, next once passed.
+    date = exact(today.getFullYear(), today.getMonth(), +m[1]);
+    if (date && date < today) date = exact(today.getFullYear(), today.getMonth() + 1, +m[1]);
+  }
+  if (!date) return null;
+  return ymd(date) + (time ? `T${pad2(time[0])}:${pad2(time[1])}` : "");
+}
+
+// Dated entries first, soonest on top; undated keep their manual order below
+// (sort is stable). Applied whenever a date is set or cleared.
+function sortByDue(list) {
+  list.entries.sort((a, b) => (!a.due - !b.due) || (a.due && b.due && a.due !== b.due ? (a.due < b.due ? -1 : 1) : 0));
+}
+
+// Relative tags go stale at midnight, a timed one turns late at its minute:
+// one timer for the nearest such moment, re-armed every render.
+let dueTimer = 0;
+function armDueTimer(plan) {
+  clearTimeout(dueTimer);
+  const now = new Date();
+  let next = +midnight(now) + 864e5 - +now;
+  for (const list of plan.lists) {
+    for (const e of list.entries) {
+      const p = e.due && dueDate(e.due);
+      if (p?.timed && p.date > now) next = Math.min(next, p.date - now);
+    }
+  }
+  dueTimer = setTimeout(() => { if (body.dataset.mode === "normal") render(); else armDueTimer(plan); }, next + 50);
+}
+
+// Month grid, flurry's calendar (widgets/status/calendar.rs): weekday row, 6
+// weeks from the Sunday on or before the 1st, adjacent months greyed, the
+// chosen day highlighted. `month` = Date on any day of the shown month.
+function renderCal(month, sel) {
+  const y = month.getFullYear(), mo = month.getMonth();
+  $("cal-title").textContent = `${MONTH_NAMES[mo][0].toUpperCase()}${MONTH_NAMES[mo].slice(1)} ${y}`;
+  const first = new Date(y, mo, 1);
+  const start = new Date(y, mo, 1 - first.getDay());
+  const today = ymd(new Date());
+  const cells = DAY_NAMES.map((n) => Object.assign(document.createElement("span"), { className: "cal-wd", textContent: cap3(n) }));
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const c = document.createElement("span");
+    c.className = "cal-day";
+    c.textContent = d.getDate();
+    c.dataset.day = ymd(d);
+    c.toggleAttribute("data-out", d.getMonth() !== mo);
+    c.toggleAttribute("data-sel", c.dataset.day === sel);
+    c.toggleAttribute("data-today", c.dataset.day === today);
+    cells.push(c);
+  }
+  $("cal-grid").replaceChildren(...cells);
+}
+
+// Desktop: type (live preview + calendar following it), Enter stores.
+// Touch, fastest path, no keyboard, no Confirm: calendar → tap day → clock
+// screen (header = that day) → tap hour + minute = stored and closed; "No time"
+// = all-day; "No date" (calendar, only when dated) clears.
+function openDue(target = selected()) {
+  if (!target?.entry) return;
+  const { list, entry } = target;
+  const dlg = $("due");
+  const input = $("due-input");
+  const form = $("due-form");
+  const preview = $("due-preview");
+  input.value = entry.due ? entry.due.replace("T", " ") : "";
+  setScene(dlg);
+  const wall = dlg.querySelector(".scene").style.cssText; // same wallpaper on every panel
+  dlg.querySelectorAll(".scene").forEach((s) => { s.style.cssText = wall; });
+  dlg.dataset.step = "day";
+  $("due-clear").hidden = !entry.due;
+  setMode("palette");
+  let confirmed = false;
+  let shown = null; // month on screen; follows the parsed date, touch arrows step it
+  // The text field is the one source of truth; every touch pick writes into it.
+  const show = (follow = true) => {
+    const v = parseDue(input.value);
+    preview.textContent = v === null ? "" : v ? dueLong(v) : entry.due ? "Clear date" : "No date";
+    const p = v ? dueDate(v) : null;
+    if (follow || !shown) shown = p ? p.date : (shown || new Date());
+    renderCal(shown, p ? ymd(p.date) : null);
+    return v;
+  };
+  const submit = () => {
+    const v = show();
+    if (v === null) return;
+    if (v !== (entry.due || "")) {
+      pushHistory();
+      if (v) entry.due = v; else delete entry.due;
+      sortByDue(list);
+      save();
+    }
+    // Selection follows the entry to its sorted spot.
+    const li = activePlan().lists.indexOf(list);
+    if (li >= 0) { state.selection.listIndex = li; state.selection.entryIndex = list.entries.indexOf(entry); }
+    confirmed = true;
+    dlg.close();
+  };
+  const finish = (value) => { input.value = value; submit(); };
+
+  // Clock (touch): 24 hours, 12 five-minute marks. Done once both were tapped
+  // here; an existing time is pre-highlighted but must be re-tapped (so fixing
+  // only the hour still takes hour + minute, never a surprise close).
+  let day = null, hour = null, min = null, tapped = 0;
+  const cur = dueDate(entry.due);
+  const cell = (cls, text, value, sel) => {
+    const c = Object.assign(document.createElement("span"), { className: `cal-day ${cls}`, textContent: text });
+    c.dataset.v = value;
+    c.toggleAttribute("data-sel", sel);
+    return c;
+  };
+  const renderClock = () => {
+    preview.textContent = dueLong(day) + (hour !== null ? `, ${pad2(hour)}:${min !== null ? pad2(min) : "––"}` : "");
+    $("clock-hours").replaceChildren(...Array.from({ length: 24 }, (_, h) => cell("hr", pad2(h), h, h === hour)));
+    $("clock-mins").replaceChildren(...Array.from({ length: 12 }, (_, i) => cell("mn", ":" + pad2(i * 5), i * 5, i * 5 === min)));
+  };
+  const toClock = (d) => {
+    day = d;
+    hour = cur?.timed ? cur.date.getHours() : null;
+    min = cur?.timed ? cur.date.getMinutes() - cur.date.getMinutes() % 5 : null;
+    tapped = 0;
+    dlg.dataset.step = "time";
+    renderClock();
+  };
+
+  const ac = new AbortController();
+  const signal = ac.signal;
+  form.addEventListener("submit", (e) => { e.preventDefault(); submit(); }, { signal });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }, { signal });
+  input.addEventListener("input", () => show(), { signal });
+  $("cal-grid").addEventListener("click", (e) => {
+    const d = e.target.closest(".cal-day")?.dataset.day;
+    if (!d) return;
+    if (state.isTouch) { toClock(d); return; }
+    // Desktop: fill the field (keeps a typed time), keep typing.
+    const v = parseDue(input.value);
+    input.value = d + (v?.length > 10 ? " " + v.slice(11) : "");
+    show();
+    input.focus();
+  }, { signal });
+  $("due-clock").addEventListener("click", (e) => {
+    const c = e.target.closest(".cal-day");
+    if (!c) return;
+    if (c.classList.contains("hr")) { hour = +c.dataset.v; tapped |= 1; }
+    else { min = +c.dataset.v; tapped |= 2; }
+    if (tapped === 3) finish(`${day} ${pad2(hour)}:${pad2(min)}`);
+    else renderClock();
+  }, { signal });
+  $("due-notime").addEventListener("click", () => finish(day), { signal });
+  $("due-clear").addEventListener("click", () => finish(""), { signal });
+  dlg.querySelectorAll(".cal-nav").forEach((b) => b.addEventListener("click", () => {
+    shown = new Date(shown.getFullYear(), shown.getMonth() + +b.dataset.step, 1);
+    show(false);
+  }, { signal }));
+  dlg.addEventListener("close", () => {
+    ac.abort();
+    setMode("normal");
+    if (confirmed) { render(); scrollSelectionIntoView(); }
+  }, { signal });
+  show();
+  dlg.showModal();
+  if (!state.isTouch) { input.focus(); input.select(); }
+  else dlg.focus(); // not the first arrow button (would draw its focus ring)
+}
+
 // ---------- images ----------
 // One image per entry. The blob stores only an id; the bytes live server-side behind
 // /api/img. The server owns deletion — it diffs every write and drops whatever
@@ -1614,7 +1893,9 @@ board.addEventListener("click", (e) => {
   // selection survives scrolling. Touch deselects on pointerdown (setupTouch).
   if (!sec) { if (!state.isTouch) deselectOutside(); return; }
   const entry = t.closest(".entry");
-  if (entry) editEntryById(sec.dataset.listId, entry.dataset.entryId, e.clientX, e.clientY);
+  // Tapping the due tag reopens the date dialog instead of the text editor.
+  if (entry && t.closest(".due")) { if (selectById(sec.dataset.listId, entry.dataset.entryId)) openDue(); }
+  else if (entry) editEntryById(sec.dataset.listId, entry.dataset.entryId, e.clientX, e.clientY);
   else if (state.isTouch && t.closest(".list-name")) editListById(sec.dataset.listId);
 });
 
@@ -1690,6 +1971,7 @@ document.addEventListener("keydown", (e) => {
       break;
     case "n": e.preventDefault(); newList(); break;
     case "b": e.preventDefault(); openBg(); break;
+    case "d": e.preventDefault(); openDue(); break;
     case "Tab": e.preventDefault(); toggleTodo(); break;
     case "e":
       e.preventDefault();
@@ -1734,6 +2016,20 @@ function editListById(listId) {
 function setupTouch() {
   if (!state.isTouch) return;
   body.classList.add("touch");
+
+  // Floating date button, bottom-right while an entry is being edited with the
+  // keyboard up (CSS: body.kb.ed-entry). Press keeps the field focused
+  // (preventDefault), then commits it and opens the date dialog on that entry.
+  const dueBtn = Object.assign(document.createElement("button"), { type: "button", id: "due-btn", className: "icon", ariaLabel: "Due date", innerHTML: ICON_CALENDAR });
+  dueBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    swallowNextClick();
+    const target = selected();
+    const field = document.activeElement;
+    if (isField(field)) field.blur(); // commits (may drop an empty entry)
+    if (target && target.list.entries.includes(target.entry)) openDue(target);
+  });
+  body.append(dueBtn);
 
   // Touching the board while editing always commits the open field. What happens
   // next depends on where the touch landed and whether it travelled:
@@ -1945,7 +2241,7 @@ function setupTouch() {
 }
 
 // Backdrop click closes a dialog (mobile expectation).
-["palette", "confirm", "bg"].forEach((id) => attachBackdropClose($(id)));
+["palette", "confirm", "bg", "due"].forEach((id) => attachBackdropClose($(id)));
 
 // Escape closes the open dialog. Native for modals elsewhere, but Servo has no
 // cancel action; running first (capture) and preventing it keeps it one close.

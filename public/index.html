@@ -68,6 +68,31 @@
     </form>
   </dialog>
 
+  <dialog id="due" class="entry" aria-label="Due date" tabindex="-1">
+    <form method="dialog" id="due-form" class="body">
+      <div class="scene">
+        <input type="text" id="due-input" autocomplete="off" spellcheck="false" aria-label="Due date" maxlength="60"/>
+        <span id="due-preview"></span>
+      </div>
+      <!-- flurry calendar (widgets/status/calendar.rs): preview on desktop, picker on touch -->
+      <div class="scene" id="due-cal">
+        <div class="cal-head">
+          <button type="button" class="icon cal-nav" data-step="-1" aria-label="Previous month"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M9.4142 2.4142L4.8284 7H15V9H4.8284L9.4142 13.5858L8 15L1 8L8 1Z"/></svg></button>
+          <span id="cal-title"></span>
+          <button type="button" class="icon cal-nav" data-step="1" aria-label="Next month"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M8 1L15 8L8 15L6.5858 13.5858L11.1716 9H1V7H11.1716L6.5858 2.4142Z"/></svg></button>
+        </div>
+        <div id="cal-grid"></div>
+        <button type="button" id="due-clear" class="due-skip">No date</button>
+      </div>
+      <!-- touch, after a day tap: 24h hour + 5-minute grids; hour + minute tapped = done -->
+      <div class="scene" id="due-clock">
+        <div id="clock-hours" class="clock-grid"></div>
+        <div id="clock-mins" class="clock-grid"></div>
+        <button type="button" id="due-notime" class="due-skip">No time</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="img-view" tabindex="-1">
     <div id="img-view-wrap"><img id="img-view-img" alt=""/></div>
   </dialog>

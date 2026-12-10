@@ -22,6 +22,7 @@ type Entry = {
   todo?: boolean;
   image?: string;
   imageSize?: [number, number];
+  due?: string; // "YYYY-MM-DD" (all-day) | "YYYY-MM-DDTHH:MM" (local)
 };
 type List = { id: string; name: string; entries: Entry[] };
 type Plan = { id: string; name: string; lists: List[]; background?: string };
@@ -77,6 +78,7 @@ sudo systemctl start plan
 | POST | `/api/img` | store image (≤10 MB, image types) → `{ id }` |
 | GET/HEAD | `/api/img/<id>` | fetch, immutable (HEAD = existence probe) |
 | DELETE | `/api/img/<id>` | drop; 409 if live blob refs it |
+| GET/HEAD | `/api/cal.ics` | read-only iCalendar of dated entries (`src/calendar.ts`), cached per version; VEVENT + VALARM (timed = at due, all-day = 9:00). Reminders = subscribed calendar app; server runs no scheduler |
 
 `GET /` (`servePage`, Bun `HTMLRewriter`):
 - Blob inlined as `<script id="boot" type="application/json">` (absent if read failed → client fetches `/api/data`, retry 3s).
@@ -108,6 +110,7 @@ Opening a plan (load, palette pick, drop to `Plan`) selects first list's first e
 | `n` | New list (empty name; Esc removes empty list) |
 | `e` | Edit list name (or selected entry) |
 | `b` | Set/clear plan background URL |
+| `d` | Due date dialog (`openDue`): free text (`parseDue`: today, tom, fri, next wed, +3d, in 2w, dec 12, 12/25, 25, 9am, 14:00…), live preview + flurry month grid below (`renderCal`, `#due-cal`; desktop = preview, click works; touch = no keyboard, no Confirm: `data-step` "day" (calendar alone, ←/→ months, `No date` if dated) → tap day → "time" (header = day, 24h hour grid + 5-min grid; hour + minute both tapped = stored, `No time` = all-day)); empty = clear. Times 24h everywhere. Tapping `.due` tag reopens dialog (both platforms). Setting sorts list (`sortByDue`: dated first, soonest top). Row tag `.due` above text: Today / Tomorrow / weekday / Dec 12, `Nd late` (`--red`); `armDueTimer` re-renders at midnight + timed due. Touch: floating `#due-btn` bottom-right while editing entry with keyboard up (`body.kb.ed-entry`) |
 | `Space` | Plan palette = flurry launcher: plans starting with query (any case, shortest first, max 5; empty = all, in order); lone match switches without Enter; Enter / Ctrl+1-9 switches to highlighted / numbered row. Up/Down, Ctrl+J/K wrap. Shift+↑/↓ (Shift+J/K) with empty query reorders plans (`Plan` fixed). Ctrl+N inside: name field, keeps typed text |
 | Ctrl+N | New plan: palette opens on name field (60 max); Enter creates it, opens first list name for edit (abandoning that name drops the plan). Touch: `[New plan]` row instead |
 | `v` | Toggle multi/single view (desktop) |

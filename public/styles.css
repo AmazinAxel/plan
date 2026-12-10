@@ -210,7 +210,7 @@ li.entry {
   cursor: pointer;
 }
 
-.entry+.entry {
+:where(li).entry+.entry { /* not dialog.entry siblings; :where keeps old specificity */
   border-top: var(--b) solid var(--dark3);
 }
 
@@ -760,4 +760,183 @@ body.touch .entry[data-swiping]::before {
 
 body.touch .entry[data-swiping]::after {
   left: 100%;
+}
+
+/* ---- due dates ---- */
+
+/* Tag = square --blue3 box above the entry text (cabin .active); late = --red.
+   A todo row is already --blue3, so its tag drops to --dark2. */
+.entry .due {
+  display: block;
+  width: fit-content;
+  margin-bottom: var(--s);
+  padding: 0 var(--s);
+  background: var(--blue3);
+  color: var(--light1);
+  font-size: 14px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 20px;
+}
+
+.entry .due[data-late] {
+  background: var(--red);
+}
+
+.entry[data-todo] .due:not([data-late]) {
+  background: var(--dark2);
+}
+
+.entry[data-sep] .due {
+  margin-inline: auto;
+}
+
+/* Dialog: resolved date under the typed text (what Enter stores). */
+#due-preview {
+  display: block;
+  margin-top: var(--s);
+  min-height: 1lh; /* reserved: unparseable input shows nothing */
+  font-weight: 700;
+  color: var(--light1);
+}
+
+/* Touch only (setupTouch creates it): floating bottom-right while an entry is
+   edited with the keyboard up. */
+body.touch.kb.ed-entry[data-mode="insert"] #due-btn {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  right: var(--gap);
+  bottom: var(--gap);
+  z-index: 10;
+  width: var(--btn);
+  height: var(--btn);
+  padding: 0;
+}
+
+#due-btn {
+  display: none;
+}
+
+/* Calendar = flurry's (widgets/status/calendar.rs): frosted wallpaper panel,
+   20px/700 month title, 14px/700 weekday row as tall as a day row, 6-week grid,
+   adjacent months at 50% white, chosen day --blue3 fill + --blue2 border.
+   Desktop: preview (follows the typed date; clicking a day works too). Touch:
+   the picker (month arrows, native time field). */
+#due-cal {
+  padding: var(--m);
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--btn); /* = arrow buttons: same --m inset on every side */
+  font-size: 20px;
+  font-weight: 700;
+}
+
+#cal-title {
+  flex: 1;
+  text-align: center;
+}
+
+.cal-nav,
+#due-clock,
+.due-skip {
+  display: none;
+}
+
+#cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: var(--btn);
+  place-items: center;
+}
+
+.cal-wd {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.cal-day {
+  font-size: 16px;
+  font-weight: 400;
+  display: grid;
+  place-items: center;
+  width: var(--btn);
+  height: var(--btn);
+  border: var(--b) solid transparent;
+  cursor: pointer;
+}
+
+.cal-day[data-out] {
+  color: color-mix(in srgb, var(--light1) 50%, transparent);
+}
+
+.cal-day[data-today]:not([data-sel]) {
+  color: var(--blue2);
+}
+
+.cal-day[data-sel] {
+  background: var(--blue3);
+  border-color: var(--blue2);
+  color: var(--light1);
+}
+
+/* Touch: pick, don't type. Header = resolved date only (no keyboard). */
+body.touch #due-input {
+  display: none;
+}
+
+body.touch #due-preview {
+  margin-top: 0;
+  font-size: 24px;
+}
+
+body.touch .cal-nav {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--btn);
+  height: var(--btn);
+  padding: 0;
+}
+
+
+/* Touch steps (openDue): "day" = calendar alone (header appears once a day is
+   picked); "time" = header + clock. No Confirm: the last tap stores. */
+body.touch #due[data-step="day"] .scene:first-child,
+body.touch #due[data-step="time"] #due-cal {
+  display: none;
+}
+
+body.touch #due[data-step="time"] #due-clock {
+  display: block;
+  padding: var(--m);
+}
+
+.clock-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-auto-rows: var(--btn);
+  place-items: center;
+}
+
+#clock-mins {
+  margin-top: var(--m);
+  padding-top: var(--m);
+  border-top: var(--b) solid var(--dark4);
+}
+
+body.touch .due-skip {
+  font-size: 16px;
+  font-weight: 500;
+  display: block;
+  width: 100%;
+  margin-top: var(--m);
+}
+
+body.touch .due-skip[hidden] {
+  display: none;
 }

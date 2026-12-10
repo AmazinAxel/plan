@@ -10,6 +10,7 @@ import {
   ALLOWED_TYPES, DISOWN_WINDOW_MS, MAX_IMAGE_BYTES, SWEEP_GRACE_MS, deleteImage, getImage,
   imageMeta, imageRefs, isImageId, putImage, reconcile, sweep,
 } from "./src/images";
+import { buildIcs } from "./src/calendar";
 
 const DATA_DIR = resolve(process.env.PLAN_DATA_DIR || "data");
 const DIST = join(import.meta.dir, "dist");
@@ -147,6 +148,7 @@ function encoded(req: Request, p: Packed, headers: Record<string, string>): Resp
 // Current-version bodies (dropped on the next version).
 let pageCache: { version: number; p: Packed } | null = null;
 let dataCache: { version: number; p: Packed } | null = null;
+let icsCache: { version: number; body: string } | null = null;
 // Scripts only from this origin. Images are open because a plan background is
 // any URL the user pastes. Inline *scripts* are not allowed — the boot blob is
 // a JSON data block, which the browser never executes.
@@ -303,6 +305,15 @@ async function route(req: Request, url: URL): Promise<Response> {
       }
     }
     return new Response(null, { status: 405 });
+  }
+
+  // Read-only calendar feed of dated entries; reminders = its VALARMs (calendar app fires them).
+  if (path === "/api/cal.ics" && (req.method === "GET" || req.method === "HEAD")) {
+    const data = getData(db);
+    if (icsCache?.version !== data.version) icsCache = { version: data.version, body: buildIcs(data) };
+    return new Response(req.method === "HEAD" ? null : icsCache.body, {
+      headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-cache" },
+    });
   }
 
   if (path.startsWith("/api/")) return new Response(null, { status: 404 });
