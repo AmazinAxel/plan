@@ -916,18 +916,30 @@ body.touch #due[data-step="time"] #due-clock {
   padding: var(--m);
 }
 
-.clock-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  grid-auto-rows: var(--btn);
-  place-items: center;
+/* Clock face: numbers on rings (positioned by renderClock), picked value
+   highlighted. Drag = touch-action none. */
+#clock-face {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  touch-action: none;
 }
 
-#clock-mins {
-  margin-top: var(--m);
-  padding-top: var(--m);
-  border-top: var(--b) solid var(--dark4);
+#clock-face .cal-day {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
+
+#clock-face .cal-day.in {
+  font-size: 14px;
+  color: color-mix(in srgb, var(--light1) 70%, transparent);
+}
+
+#clock-face .cal-day.in[data-sel] {
+  color: var(--light1);
+}
+
 
 body.touch .due-skip {
   font-size: 16px;
@@ -937,6 +949,3 @@ body.touch .due-skip {
   margin-top: var(--m);
 }
 
-body.touch .due-skip[hidden] {
-  display: none;
-}

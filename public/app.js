@@ -1429,8 +1429,9 @@ function renderCal(month, sel) {
 
 // Desktop: type (live preview + calendar following it), Enter stores.
 // Touch, fastest path, no keyboard, no Confirm: calendar → tap day → clock
-// screen (header = that day) → tap hour + minute = stored and closed; "No time"
-// = all-day; "No date" (calendar, only when dated) clears.
+// face (header = that day) → drag/tap hour, then quarter = stored and closed; "No time"
+// = all-day. Touch backdrop tap: calendar = clear date, clock = all-day (same
+// as "No time"). Desktop backdrop = cancel. Taps act on pointerdown (instant).
 function openDue(target = selected()) {
   if (!target?.entry) return;
   const { list, entry } = target;
@@ -1443,7 +1444,6 @@ function openDue(target = selected()) {
   const wall = dlg.querySelector(".scene").style.cssText; // same wallpaper on every panel
   dlg.querySelectorAll(".scene").forEach((s) => { s.style.cssText = wall; });
   dlg.dataset.step = "day";
-  $("due-clear").hidden = !entry.due;
   setMode("palette");
   let confirmed = false;
   let shown = null; // month on screen; follows the parsed date, touch arrows step it
@@ -1473,27 +1473,47 @@ function openDue(target = selected()) {
   };
   const finish = (value) => { input.value = value; submit(); };
 
-  // Clock (touch): 24 hours, 12 five-minute marks. Done once both were tapped
-  // here; an existing time is pre-highlighted but must be re-tapped (so fixing
-  // only the hour still takes hour + minute, never a surprise close).
-  let day = null, hour = null, min = null, tapped = 0;
+  // Clock (touch): value read on release only (no live tracking, no hand).
+  // Hour stage: outer ring 00-11, inner 12-23 (radius picks the ring); release
+  // → minute stage: quarters only, header shows :00 (what closing there stores);
+  // release = stored and closed. An existing time is shown pre-picked.
+  let day = null, hour = null, min = null, stage = "hour";
   const cur = dueDate(entry.due);
-  const cell = (cls, text, value, sel) => {
-    const c = Object.assign(document.createElement("span"), { className: `cal-day ${cls}`, textContent: text });
-    c.dataset.v = value;
-    c.toggleAttribute("data-sel", sel);
-    return c;
+  const OUT = 0.4, IN = 0.26; // ring radii, fraction of face width
+  const ringOf = (h) => (h < 12 ? OUT : IN);
+  const place = (el, turn, r) => {
+    const a = turn * 2 * Math.PI;
+    el.style.left = `${50 + Math.sin(a) * r * 100}%`;
+    el.style.top = `${50 - Math.cos(a) * r * 100}%`;
   };
   const renderClock = () => {
-    preview.textContent = dueLong(day) + (hour !== null ? `, ${pad2(hour)}:${min !== null ? pad2(min) : "––"}` : "");
-    $("clock-hours").replaceChildren(...Array.from({ length: 24 }, (_, h) => cell("hr", pad2(h), h, h === hour)));
-    $("clock-mins").replaceChildren(...Array.from({ length: 12 }, (_, i) => cell("mn", ":" + pad2(i * 5), i * 5, i * 5 === min)));
+    preview.textContent = dueLong(day) + (hour !== null ? `, ${pad2(hour)}:${pad2(min ?? 0)}` : "");
+    const face = $("clock-face");
+    const nums = stage === "hour"
+      ? Array.from({ length: 24 }, (_, h) => [pad2(h), (h % 12) / 12, ringOf(h), h === hour, h >= 12])
+      : [0, 15, 30, 45].map((m) => [":" + pad2(m), m / 60, OUT, m === min, false]);
+    face.replaceChildren(...nums.map(([text, turn, r, sel, inner]) => {
+      const n = Object.assign(document.createElement("span"), { className: inner ? "cal-day in" : "cal-day", textContent: text });
+      n.toggleAttribute("data-sel", sel);
+      place(n, turn, r);
+      return n;
+    }));
+  };
+  // Pointer → value: angle picks the slot, distance the hour ring.
+  const pick = (e) => {
+    const r = $("clock-face").getBoundingClientRect();
+    const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
+    if (stage === "hour") {
+      const h = Math.round(turn * 12) % 12;
+      hour = Math.hypot(x, y) / r.width < (OUT + IN) / 2 ? h + 12 : h;
+    } else min = (Math.round(turn * 4) % 4) * 15;
   };
   const toClock = (d) => {
     day = d;
     hour = cur?.timed ? cur.date.getHours() : null;
-    min = cur?.timed ? cur.date.getMinutes() - cur.date.getMinutes() % 5 : null;
-    tapped = 0;
+    min = cur?.timed ? Math.round(cur.date.getMinutes() / 15) * 15 % 60 : null;
+    stage = "hour";
     dlg.dataset.step = "time";
     renderClock();
   };
@@ -1503,26 +1523,45 @@ function openDue(target = selected()) {
   form.addEventListener("submit", (e) => { e.preventDefault(); submit(); }, { signal });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }, { signal });
   input.addEventListener("input", () => show(), { signal });
-  $("cal-grid").addEventListener("click", (e) => {
+  // Touch acts on pointerdown: next step on press, no wait for release.
+  const press = (el, fn) => el.addEventListener(state.isTouch ? "pointerdown" : "click", (e) => {
+    if (fn(e) && state.isTouch) { e.preventDefault(); swallowNextClick(); }
+  }, { signal });
+  press(dlg, (e) => {
+    if (e.target !== dlg) return false;
+    if (!state.isTouch) dlg.close();
+    else if (dlg.dataset.step === "time") finish(stage === "min" ? `${day} ${pad2(hour)}:00` : day);
+    else finish("");
+    return true;
+  });
+  press($("cal-grid"), (e) => {
     const d = e.target.closest(".cal-day")?.dataset.day;
-    if (!d) return;
-    if (state.isTouch) { toClock(d); return; }
+    if (!d) return false;
+    if (state.isTouch) { toClock(d); return true; }
     // Desktop: fill the field (keeps a typed time), keep typing.
     const v = parseDue(input.value);
     input.value = d + (v?.length > 10 ? " " + v.slice(11) : "");
     show();
     input.focus();
+    return true;
+  });
+  const face = $("clock-face");
+  let dragging = false;
+  face.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    swallowNextClick();
+    face.setPointerCapture(e.pointerId);
+    dragging = true;
   }, { signal });
-  $("due-clock").addEventListener("click", (e) => {
-    const c = e.target.closest(".cal-day");
-    if (!c) return;
-    if (c.classList.contains("hr")) { hour = +c.dataset.v; tapped |= 1; }
-    else { min = +c.dataset.v; tapped |= 2; }
-    if (tapped === 3) finish(`${day} ${pad2(hour)}:${pad2(min)}`);
-    else renderClock();
+  face.addEventListener("pointercancel", () => { dragging = false; }, { signal });
+  face.addEventListener("pointerup", (e) => {
+    if (!dragging) return;
+    dragging = false;
+    pick(e);
+    if (stage === "hour") { stage = "min"; min = null; renderClock(); }
+    else finish(`${day} ${pad2(hour)}:${pad2(min)}`);
   }, { signal });
   $("due-notime").addEventListener("click", () => finish(day), { signal });
-  $("due-clear").addEventListener("click", () => finish(""), { signal });
   dlg.querySelectorAll(".cal-nav").forEach((b) => b.addEventListener("click", () => {
     shown = new Date(shown.getFullYear(), shown.getMonth() + +b.dataset.step, 1);
     show(false);
@@ -2241,7 +2280,8 @@ function setupTouch() {
 }
 
 // Backdrop click closes a dialog (mobile expectation).
-["palette", "confirm", "bg", "due"].forEach((id) => attachBackdropClose($(id)));
+// Due owns its backdrop (openDue): outside tap = clear (day) / all-day (time) on touch.
+["palette", "confirm", "bg"].forEach((id) => attachBackdropClose($(id)));
 
 // Escape closes the open dialog. Native for modals elsewhere, but Servo has no
 // cancel action; running first (capture) and preventing it keeps it one close.

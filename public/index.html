@@ -82,12 +82,10 @@
           <button type="button" class="icon cal-nav" data-step="1" aria-label="Next month"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M8 1L15 8L8 15L6.5858 13.5858L11.1716 9H1V7H11.1716L6.5858 2.4142Z"/></svg></button>
         </div>
         <div id="cal-grid"></div>
-        <button type="button" id="due-clear" class="due-skip">No date</button>
       </div>
-      <!-- touch, after a day tap: 24h hour + 5-minute grids; hour + minute tapped = done -->
+      <!-- touch, after a day tap: clock face; drag/tap hour (outer 00-11, inner 12-23), then quarter = done -->
       <div class="scene" id="due-clock">
-        <div id="clock-hours" class="clock-grid"></div>
-        <div id="clock-mins" class="clock-grid"></div>
+        <div id="clock-face"></div>
         <button type="button" id="due-notime" class="due-skip">No time</button>
       </div>
     </form>
