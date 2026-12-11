@@ -1281,17 +1281,20 @@ function openBg() {
 const DUE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/;
 const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const cap3 = (s) => s[0].toUpperCase() + s.slice(1, 3);
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const cap3 = (s) => cap(s).slice(0, 3);
 const pad2 = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const hhmm = (h, m) => `${pad2(h)}:${pad2(m)}`; // 24h always
 const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const dayDiff = (a, b) => Math.round((midnight(a) - midnight(b)) / 864e5);
-const fmtTime = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; // 24h always
+// "Dec 12", year appended when not this year.
+const monthDay = (d, now = new Date()) =>
+  `${cap3(MONTH_NAMES[d.getMonth()])} ${d.getDate()}${d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : ""}`;
 
 function dueDate(due) {
   const m = DUE_RE.exec(due || "");
-  if (!m) return null;
-  return { date: new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)), timed: !!m[4] };
+  return m && { date: new Date(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)), timed: !!m[4] };
 }
 
 // Row tag: relative when near (Today / Tomorrow / Fri), absolute when far
@@ -1299,22 +1302,17 @@ function dueDate(due) {
 function dueLabel(due, now = new Date()) {
   const p = dueDate(due);
   if (!p) return null;
-  const n = dayDiff(p.date, now);
-  let text;
-  if (n < 0) text = `${-n}d late`;
-  else if (n === 0) text = "Today";
-  else if (n === 1) text = "Tomorrow";
-  else if (n < 7) text = cap3(DAY_NAMES[p.date.getDay()]);
-  else text = `${cap3(MONTH_NAMES[p.date.getMonth()])} ${p.date.getDate()}${p.date.getFullYear() !== now.getFullYear() ? " " + p.date.getFullYear() : ""}`;
-  if (p.timed && n >= 0) text += " " + fmtTime(p.date);
-  return { text, late: p.timed ? p.date <= now : n < 0 };
+  const { date, timed } = p;
+  const n = dayDiff(date, now);
+  let text = n < 0 ? `${-n}d late` : n === 0 ? "Today" : n === 1 ? "Tomorrow" : n < 7 ? cap3(DAY_NAMES[date.getDay()]) : monthDay(date, now);
+  if (timed && n >= 0) text += " " + hhmm(date.getHours(), date.getMinutes());
+  return { text, late: timed ? date <= now : n < 0 };
 }
 
-// Dialog preview: always absolute ("Fri Dec 11, 9am").
+// Dialog preview: always absolute ("Fri Dec 11, 09:00").
 function dueLong(due) {
   const { date, timed } = dueDate(due);
-  const y = date.getFullYear() !== new Date().getFullYear() ? " " + date.getFullYear() : "";
-  return `${cap3(DAY_NAMES[date.getDay()])} ${cap3(MONTH_NAMES[date.getMonth()])} ${date.getDate()}${y}${timed ? ", " + fmtTime(date) : ""}`;
+  return `${cap3(DAY_NAMES[date.getDay()])} ${monthDay(date)}${timed ? ", " + hhmm(date.getHours(), date.getMinutes()) : ""}`;
 }
 
 // Free text → due string; "" = no date; null = unparseable. Accepts today/tom,
@@ -1337,29 +1335,29 @@ function parseDue(input, now = new Date()) {
   }).trim().replace(/^in /, "");
   if (bad) return null;
   const today = midnight(now);
-  const add = (days) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+  const y = today.getFullYear(), mo = today.getMonth(), d = today.getDate();
+  const add = (days) => new Date(y, mo, d + days);
   // Exact calendar date, or null when it rolls over (feb 30).
-  const exact = (y, mo, d) => { const t = new Date(y, mo, d); return t.getMonth() === ((mo % 12) + 12) % 12 && t.getDate() === d ? t : null; };
+  const exact = (yy, mm, dd) => { const t = new Date(yy, mm, dd); return t.getMonth() === ((mm % 12) + 12) % 12 && t.getDate() === dd ? t : null; };
   const monthOf = (w) => w.length >= 3 ? MONTH_NAMES.findIndex((n) => n.startsWith(w)) : -1;
+  const dayOf = (w) => DAY_NAMES.findIndex((n) => n.startsWith(w));
   // No year given: this year, or next once the day has passed.
-  const upcoming = (mo, d) => { const t = exact(today.getFullYear(), mo, d); return t && t < today ? exact(today.getFullYear() + 1, mo, d) : t; };
+  const upcoming = (mm, dd) => { const t = exact(y, mm, dd); return t && t < today ? exact(y + 1, mm, dd) : t; };
   let date = null, m;
   if (!s) {
     if (!time) return null;
-    date = today;
-    if (time[0] * 60 + time[1] <= now.getHours() * 60 + now.getMinutes()) date = add(1);
+    date = time[0] * 60 + time[1] <= now.getHours() * 60 + now.getMinutes() ? add(1) : today;
   }
   else if (/^(today|tod|now)$/.test(s)) date = today;
   else if (/^(tomorrow|tom|tmr|tmrw)$/.test(s)) date = add(1);
   else if (s === "next week") date = add(7);
   else if ((m = /^\+?(\d+) ?(d|days?|w|wks?|weeks?|m|mos?|months?)$/.exec(s))) {
     const n = +m[1];
-    if (m[2][0] === "d") date = add(n);
-    else if (m[2][0] === "w") date = add(7 * n);
-    else date = new Date(today.getFullYear(), today.getMonth() + n, Math.min(today.getDate(), new Date(today.getFullYear(), today.getMonth() + n + 1, 0).getDate()));
+    date = m[2][0] === "d" ? add(n) : m[2][0] === "w" ? add(7 * n)
+      : new Date(y, mo + n, Math.min(d, new Date(y, mo + n + 1, 0).getDate()));
   }
-  else if ((m = /^(next )?([a-z]{2,})$/.exec(s)) && DAY_NAMES.some((n) => n.startsWith(m[2]))) {
-    const diff = (DAY_NAMES.findIndex((n) => n.startsWith(m[2])) - today.getDay() + 7) % 7;
+  else if ((m = /^(next )?([a-z]{2,})$/.exec(s)) && dayOf(m[2]) >= 0) {
+    const diff = (dayOf(m[2]) - today.getDay() + 7) % 7;
     date = add(m[1] && diff === 0 ? 7 : diff);
   }
   else if ((m = /^([a-z]+) (\d{1,2})(?:,? (\d{4}))?$/.exec(s)) && monthOf(m[1]) >= 0) {
@@ -1374,17 +1372,16 @@ function parseDue(input, now = new Date()) {
   else if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) date = exact(+m[1], m[2] - 1, +m[3]);
   else if ((m = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(s))) {
     // Bare day of month: this month, next once passed.
-    date = exact(today.getFullYear(), today.getMonth(), +m[1]);
-    if (date && date < today) date = exact(today.getFullYear(), today.getMonth() + 1, +m[1]);
+    date = exact(y, mo, +m[1]);
+    if (date && date < today) date = exact(y, mo + 1, +m[1]);
   }
-  if (!date) return null;
-  return ymd(date) + (time ? `T${pad2(time[0])}:${pad2(time[1])}` : "");
+  return date ? ymd(date) + (time ? "T" + hhmm(...time) : "") : null;
 }
 
 // Dated entries first, soonest on top; undated keep their manual order below
 // (sort is stable). Applied whenever a date is set or cleared.
 function sortByDue(list) {
-  list.entries.sort((a, b) => (!a.due - !b.due) || (a.due && b.due && a.due !== b.due ? (a.due < b.due ? -1 : 1) : 0));
+  list.entries.sort((a, b) => (!a.due - !b.due) || (a.due && b.due ? (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) : 0));
 }
 
 // Relative tags go stale at midnight, a timed one turns late at its minute:
@@ -1403,178 +1400,188 @@ function armDueTimer(plan) {
   dueTimer = setTimeout(() => { if (body.dataset.mode === "normal") render(); else armDueTimer(plan); }, next + 50);
 }
 
+// ---------- due dialog ----------
+// Desktop: type (live preview + calendar following it), Enter stores; clicking
+// a day fills the field. Touch (no keyboard, no Confirm): calendar → press day
+// → clock face (header = that day) → release on hour → release on quarter =
+// stored and closed. Touch backdrop: calendar = clear date; hour stage =
+// all-day ("No time"); minute stage = HH:00. Desktop backdrop = cancel.
+// Nodes (42 days, 28 clock numbers) are built once and only re-marked; all
+// listeners are wired once (setupDue), state lives in `due` while open.
+let due = null; // { list, entry, shown, day, hour, min, stage }
+let calCells = null, calKey = "";
+
 // Month grid, flurry's calendar (widgets/status/calendar.rs): weekday row, 6
 // weeks from the Sunday on or before the 1st, adjacent months greyed, the
-// chosen day highlighted. `month` = Date on any day of the shown month.
+// chosen day highlighted. Skipped when nothing it shows changed.
 function renderCal(month, sel) {
-  const y = month.getFullYear(), mo = month.getMonth();
-  $("cal-title").textContent = `${MONTH_NAMES[mo][0].toUpperCase()}${MONTH_NAMES[mo].slice(1)} ${y}`;
-  const first = new Date(y, mo, 1);
-  const start = new Date(y, mo, 1 - first.getDay());
-  const today = ymd(new Date());
-  const cells = DAY_NAMES.map((n) => Object.assign(document.createElement("span"), { className: "cal-wd", textContent: cap3(n) }));
-  for (let i = 0; i < 42; i++) {
-    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-    const c = document.createElement("span");
-    c.className = "cal-day";
+  const y = month.getFullYear(), mo = month.getMonth(), today = ymd(new Date());
+  const key = `${y} ${mo} ${sel} ${today}`;
+  if (key === calKey) return;
+  calKey = key;
+  $("cal-title").textContent = `${cap(MONTH_NAMES[mo])} ${y}`;
+  const start = 1 - new Date(y, mo, 1).getDay();
+  calCells.forEach((c, i) => {
+    const d = new Date(y, mo, start + i), id = ymd(d);
     c.textContent = d.getDate();
-    c.dataset.day = ymd(d);
+    c.dataset.day = id;
     c.toggleAttribute("data-out", d.getMonth() !== mo);
-    c.toggleAttribute("data-sel", c.dataset.day === sel);
-    c.toggleAttribute("data-today", c.dataset.day === today);
-    cells.push(c);
-  }
-  $("cal-grid").replaceChildren(...cells);
+    c.toggleAttribute("data-sel", id === sel);
+    c.toggleAttribute("data-today", id === today);
+  });
 }
 
-// Desktop: type (live preview + calendar following it), Enter stores.
-// Touch, fastest path, no keyboard, no Confirm: calendar → tap day → clock
-// face (header = that day) → drag/tap hour, then quarter = stored and closed; "No time"
-// = all-day. Touch backdrop tap: calendar = clear date, clock = all-day (same
-// as "No time"). Desktop backdrop = cancel. Taps act on pointerdown (instant).
+// Preview stays one line: shrink the font only when the text overflows
+// (another year + time is wider than the card at full size).
+function setPreview(text) {
+  const p = $("due-preview");
+  if (p.textContent === text) return;
+  p.textContent = text;
+  p.style.fontSize = "";
+  if (p.scrollWidth > p.clientWidth) p.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(p).fontSize) * p.clientWidth / p.scrollWidth)}px`;
+}
+
+// Desktop: the text field is the source of truth. `follow` = calendar jumps to
+// the parsed date (off when the arrows step months).
+function showDue(follow = true) {
+  const v = parseDue($("due-input").value);
+  setPreview(v ? dueLong(v) : v === "" && due.entry.due ? "Clear date" : "");
+  const p = v ? dueDate(v) : null;
+  if (follow && p) due.shown = p.date;
+  renderCal(due.shown, p && ymd(p.date));
+  return v;
+}
+
+// Stores `v` (canonical due string, "" = clear) and closes.
+function commitDue(v) {
+  const { list, entry } = due;
+  if (v !== (entry.due || "")) {
+    pushHistory();
+    if (v) entry.due = v; else delete entry.due;
+    sortByDue(list);
+    save();
+  }
+  // Selection follows the entry to its sorted spot.
+  const li = activePlan().lists.indexOf(list);
+  if (li >= 0) { state.selection.listIndex = li; state.selection.entryIndex = list.entries.indexOf(entry); }
+  due.done = true;
+  $("due").close();
+}
+
+// Clock (touch): outer ring 00-11, inner 12-23; minute stage = quarters.
+// Positions fixed, set once; the stage only flips which set shows.
+const CLOCK_OUT = 0.4, CLOCK_IN = 0.26; // ring radii, fraction of face width
+function renderClock() {
+  const { day, hour, min, stage } = due;
+  setPreview(`${dueLong(day)}${hour !== null ? ", " + hhmm(hour, min ?? 0) : ""}`);
+  const face = $("clock-face");
+  face.dataset.stage = stage;
+  const v = stage === "hour" ? hour : min;
+  for (const n of face.children) n.toggleAttribute("data-sel", n._v === v && n._hr === (stage === "hour"));
+}
+
 function openDue(target = selected()) {
   if (!target?.entry) return;
-  const { list, entry } = target;
   const dlg = $("due");
-  const input = $("due-input");
-  const form = $("due-form");
-  const preview = $("due-preview");
-  input.value = entry.due ? entry.due.replace("T", " ") : "";
+  const cur = dueDate(target.entry.due);
+  due = { ...target, shown: new Date(), day: null, hour: null, min: null, stage: "hour", cur };
+  $("due-input").value = target.entry.due ? target.entry.due.replace("T", " ") : "";
   setScene(dlg);
   const wall = dlg.querySelector(".scene").style.cssText; // same wallpaper on every panel
   dlg.querySelectorAll(".scene").forEach((s) => { s.style.cssText = wall; });
   dlg.dataset.step = "day";
   setMode("palette");
-  let confirmed = false;
-  let shown = null; // month on screen; follows the parsed date, touch arrows step it
-  // The text field is the one source of truth; every touch pick writes into it.
-  const show = (follow = true) => {
-    const v = parseDue(input.value);
-    preview.textContent = v === null ? "" : v ? dueLong(v) : entry.due ? "Clear date" : "No date";
-    const p = v ? dueDate(v) : null;
-    if (follow || !shown) shown = p ? p.date : (shown || new Date());
-    renderCal(shown, p ? ymd(p.date) : null);
-    return v;
-  };
-  const submit = () => {
-    const v = show();
-    if (v === null) return;
-    if (v !== (entry.due || "")) {
-      pushHistory();
-      if (v) entry.due = v; else delete entry.due;
-      sortByDue(list);
-      save();
-    }
-    // Selection follows the entry to its sorted spot.
-    const li = activePlan().lists.indexOf(list);
-    if (li >= 0) { state.selection.listIndex = li; state.selection.entryIndex = list.entries.indexOf(entry); }
-    confirmed = true;
-    dlg.close();
-  };
-  const finish = (value) => { input.value = value; submit(); };
+  showDue();
+  dlg.showModal();
+  if (!state.isTouch) { $("due-input").focus(); $("due-input").select(); }
+  else dlg.focus(); // not the first arrow button (would draw its focus ring)
+}
 
-  // Clock (touch): value read on release only (no live tracking, no hand).
-  // Hour stage: outer ring 00-11, inner 12-23 (radius picks the ring); release
-  // → minute stage: quarters only, header shows :00 (what closing there stores);
-  // release = stored and closed. An existing time is shown pre-picked.
-  let day = null, hour = null, min = null, stage = "hour";
-  const cur = dueDate(entry.due);
-  const OUT = 0.4, IN = 0.26; // ring radii, fraction of face width
-  const ringOf = (h) => (h < 12 ? OUT : IN);
-  const place = (el, turn, r) => {
-    const a = turn * 2 * Math.PI;
-    el.style.left = `${50 + Math.sin(a) * r * 100}%`;
-    el.style.top = `${50 - Math.cos(a) * r * 100}%`;
-  };
-  const renderClock = () => {
-    preview.textContent = dueLong(day) + (hour !== null ? `, ${pad2(hour)}:${pad2(min ?? 0)}` : "");
-    const face = $("clock-face");
-    const nums = stage === "hour"
-      ? Array.from({ length: 24 }, (_, h) => [pad2(h), (h % 12) / 12, ringOf(h), h === hour, h >= 12])
-      : [0, 15, 30, 45].map((m) => [":" + pad2(m), m / 60, OUT, m === min, false]);
-    face.replaceChildren(...nums.map(([text, turn, r, sel, inner]) => {
-      const n = Object.assign(document.createElement("span"), { className: inner ? "cal-day in" : "cal-day", textContent: text });
-      n.toggleAttribute("data-sel", sel);
-      place(n, turn, r);
-      return n;
-    }));
-  };
-  // Pointer → value: angle picks the slot, distance the hour ring.
-  const pick = (e) => {
-    const r = $("clock-face").getBoundingClientRect();
-    const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-    const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
-    if (stage === "hour") {
-      const h = Math.round(turn * 12) % 12;
-      hour = Math.hypot(x, y) / r.width < (OUT + IN) / 2 ? h + 12 : h;
-    } else min = (Math.round(turn * 4) % 4) * 15;
-  };
-  const toClock = (d) => {
-    day = d;
-    hour = cur?.timed ? cur.date.getHours() : null;
-    min = cur?.timed ? Math.round(cur.date.getMinutes() / 15) * 15 % 60 : null;
-    stage = "hour";
-    dlg.dataset.step = "time";
-    renderClock();
-  };
+function setupDue() {
+  const dlg = $("due"), input = $("due-input"), grid = $("cal-grid"), face = $("clock-face");
+  const span = (cls, text) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+  grid.append(...DAY_NAMES.map((n) => span("cal-wd", cap3(n))));
+  calCells = Array.from({ length: 42 }, () => grid.appendChild(span("cal-day", "")));
 
-  const ac = new AbortController();
-  const signal = ac.signal;
-  form.addEventListener("submit", (e) => { e.preventDefault(); submit(); }, { signal });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }, { signal });
-  input.addEventListener("input", () => show(), { signal });
-  // Touch acts on pointerdown: next step on press, no wait for release.
+  // Touch acts on pointerdown (next step on press); desktop on click.
   const press = (el, fn) => el.addEventListener(state.isTouch ? "pointerdown" : "click", (e) => {
-    if (fn(e) && state.isTouch) { e.preventDefault(); swallowNextClick(); }
-  }, { signal });
+    if (fn(e) !== false && state.isTouch) { e.preventDefault(); swallowNextClick(); }
+  });
+  const submit = () => { const v = showDue(); if (v !== null) commitDue(v); };
+  $("due-form").addEventListener("submit", (e) => { e.preventDefault(); submit(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+  input.addEventListener("input", () => showDue());
+  dlg.querySelectorAll(".cal-nav").forEach((b) => press(b, () => {
+    due.shown = new Date(due.shown.getFullYear(), due.shown.getMonth() + +b.dataset.step, 1);
+    showDue(false);
+  }));
   press(dlg, (e) => {
     if (e.target !== dlg) return false;
     if (!state.isTouch) dlg.close();
-    else if (dlg.dataset.step === "time") finish(stage === "min" ? `${day} ${pad2(hour)}:00` : day);
-    else finish("");
-    return true;
+    else if (dlg.dataset.step === "day") commitDue("");
+    else commitDue(due.stage === "min" ? `${due.day}T${hhmm(due.hour, 0)}` : due.day);
   });
-  press($("cal-grid"), (e) => {
+  press(grid, (e) => {
     const d = e.target.closest(".cal-day")?.dataset.day;
     if (!d) return false;
-    if (state.isTouch) { toClock(d); return true; }
+    if (state.isTouch) {
+      const { cur } = due;
+      Object.assign(due, { day: d, stage: "hour", hour: cur?.timed ? cur.date.getHours() : null,
+        min: cur?.timed ? Math.round(cur.date.getMinutes() / 15) * 15 % 60 : null });
+      dlg.dataset.step = "time";
+      renderClock();
+      return;
+    }
     // Desktop: fill the field (keeps a typed time), keep typing.
     const v = parseDue(input.value);
     input.value = d + (v?.length > 10 ? " " + v.slice(11) : "");
-    show();
+    showDue();
     input.focus();
-    return true;
   });
-  const face = $("clock-face");
-  let dragging = false;
+  dlg.addEventListener("close", () => {
+    setMode("normal");
+    if (due.done) { render(); scrollSelectionIntoView(); }
+    due = null;
+  });
+  if (!state.isTouch) return;
+
+  press($("due-notime"), () => commitDue(due.day));
+  const place = (turn, r, cls, text, v, hr) => {
+    const n = span(cls, text);
+    const a = turn * 2 * Math.PI;
+    n.style.left = `${50 + Math.sin(a) * r * 100}%`;
+    n.style.top = `${50 - Math.cos(a) * r * 100}%`;
+    n._v = v; n._hr = hr;
+    return n;
+  };
+  face.append(
+    ...Array.from({ length: 24 }, (_, h) => place((h % 12) / 12, h < 12 ? CLOCK_OUT : CLOCK_IN, h < 12 ? "cal-day hr" : "cal-day hr in", pad2(h), h, true)),
+    ...[0, 15, 30, 45].map((m) => place(m / 60, CLOCK_OUT, "cal-day mn", ":" + pad2(m), m, false)),
+  );
+  // Value read on release only (no live tracking): angle picks the slot,
+  // distance the hour ring. Release on hour → minute stage; on minute = stored.
+  let down = false;
   face.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     swallowNextClick();
     face.setPointerCapture(e.pointerId);
-    dragging = true;
-  }, { signal });
-  face.addEventListener("pointercancel", () => { dragging = false; }, { signal });
+    down = true;
+  });
+  face.addEventListener("pointercancel", () => { down = false; });
   face.addEventListener("pointerup", (e) => {
-    if (!dragging) return;
-    dragging = false;
-    pick(e);
-    if (stage === "hour") { stage = "min"; min = null; renderClock(); }
-    else finish(`${day} ${pad2(hour)}:${pad2(min)}`);
-  }, { signal });
-  $("due-notime").addEventListener("click", () => finish(day), { signal });
-  dlg.querySelectorAll(".cal-nav").forEach((b) => b.addEventListener("click", () => {
-    shown = new Date(shown.getFullYear(), shown.getMonth() + +b.dataset.step, 1);
-    show(false);
-  }, { signal }));
-  dlg.addEventListener("close", () => {
-    ac.abort();
-    setMode("normal");
-    if (confirmed) { render(); scrollSelectionIntoView(); }
-  }, { signal });
-  show();
-  dlg.showModal();
-  if (!state.isTouch) { input.focus(); input.select(); }
-  else dlg.focus(); // not the first arrow button (would draw its focus ring)
+    if (!down) return;
+    down = false;
+    const r = face.getBoundingClientRect();
+    const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
+    if (due.stage === "hour") {
+      const h = Math.round(turn * 12) % 12;
+      due.hour = Math.hypot(x, y) / r.width < (CLOCK_OUT + CLOCK_IN) / 2 ? h + 12 : h;
+      due.stage = "min";
+      due.min = null;
+      renderClock();
+    } else commitDue(`${due.day}T${hhmm(due.hour, (Math.round(turn * 4) % 4) * 15)}`);
+  });
 }
 
 // ---------- images ----------
@@ -2282,6 +2289,7 @@ function setupTouch() {
 // Backdrop click closes a dialog (mobile expectation).
 // Due owns its backdrop (openDue): outside tap = clear (day) / all-day (time) on touch.
 ["palette", "confirm", "bg"].forEach((id) => attachBackdropClose($(id)));
+setupDue();
 
 // Escape closes the open dialog. Native for modals elsewhere, but Servo has no
 // cancel action; running first (capture) and preventing it keeps it one close.

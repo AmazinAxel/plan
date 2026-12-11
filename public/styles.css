@@ -796,6 +796,8 @@ body.touch .entry[data-swiping]::after {
   display: block;
   margin-top: var(--s);
   min-height: 1lh; /* reserved: unparseable input shows nothing */
+  white-space: nowrap; /* one line; openDue's fit() shrinks the font instead */
+  overflow: hidden;
   font-weight: 700;
   color: var(--light1);
 }
@@ -812,6 +814,7 @@ body.touch.kb.ed-entry[data-mode="insert"] #due-btn {
   width: var(--btn);
   height: var(--btn);
   padding: 0;
+  background: var(--dark2); /* cabin glass fill is see-through over the board */
 }
 
 #due-btn {
@@ -822,7 +825,7 @@ body.touch.kb.ed-entry[data-mode="insert"] #due-btn {
    20px/700 month title, 14px/700 weekday row as tall as a day row, 6-week grid,
    adjacent months at 50% white, chosen day --blue3 fill + --blue2 border.
    Desktop: preview (follows the typed date; clicking a day works too). Touch:
-   the picker (month arrows, native time field). */
+   the picker (month arrows), then the clock. */
 #due-cal {
   padding: var(--m);
 }
@@ -838,6 +841,9 @@ body.touch.kb.ed-entry[data-mode="insert"] #due-btn {
 
 #cal-title {
   flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: min(20px, 4.6vw); /* "September 2026" between the arrows on 320px phones */
   text-align: center;
 }
 
@@ -849,13 +855,13 @@ body.touch.kb.ed-entry[data-mode="insert"] #due-btn {
 
 #cal-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr)); /* narrow phones: shrink, never overflow */
   grid-auto-rows: var(--btn);
   place-items: center;
 }
 
 .cal-wd {
-  font-size: 14px;
+  font-size: min(14px, 3.6vw);
   font-weight: 700;
 }
 
@@ -864,7 +870,7 @@ body.touch.kb.ed-entry[data-mode="insert"] #due-btn {
   font-weight: 400;
   display: grid;
   place-items: center;
-  width: var(--btn);
+  width: min(var(--btn), 100%);
   height: var(--btn);
   border: var(--b) solid transparent;
   cursor: pointer;
@@ -903,7 +909,6 @@ body.touch .cal-nav {
   padding: 0;
 }
 
-
 /* Touch steps (openDue): "day" = calendar alone (header appears once a day is
    picked); "time" = header + clock. No Confirm: the last tap stores. */
 body.touch #due[data-step="day"] .scene:first-child,
@@ -916,8 +921,8 @@ body.touch #due[data-step="time"] #due-clock {
   padding: var(--m);
 }
 
-/* Clock face: numbers on rings (positioned by renderClock), picked value
-   highlighted. Drag = touch-action none. */
+/* Clock face: numbers on rings (placed once by setupDue), picked value
+   highlighted; data-stage shows hours or quarters. Drag = touch-action none. */
 #clock-face {
   position: relative;
   width: 100%;
@@ -940,6 +945,10 @@ body.touch #due[data-step="time"] #due-clock {
   color: var(--light1);
 }
 
+#clock-face[data-stage="hour"] .mn,
+#clock-face[data-stage="min"] .hr {
+  display: none;
+}
 
 body.touch .due-skip {
   font-size: 16px;
@@ -949,3 +958,13 @@ body.touch .due-skip {
   margin-top: var(--m);
 }
 
+/* Touch: bottom edge pinned to the keyboard-down viewport (--fullh), not the
+   live one. Opened from the keyboard (#due-btn), the dialog lands at its final
+   spot on the first frame and the closing keyboard just uncovers it (no ride
+   down with the viewport). translate keeps the bottom fixed across steps. */
+body.touch #due {
+  margin: 0 auto;
+  top: calc(var(--fullh, 100dvh) - var(--l) - env(safe-area-inset-bottom));
+  bottom: auto;
+  translate: 0 -100%;
+}
