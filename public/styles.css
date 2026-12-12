@@ -825,7 +825,7 @@ body.touch.kb.ed-entry[data-mode="insert"] #due-btn {
    20px/700 month title, 14px/700 weekday row as tall as a day row, 6-week grid,
    adjacent months at 50% white, chosen day --blue3 fill + --blue2 border.
    Desktop: preview (follows the typed date; clicking a day works too). Touch:
-   the picker (month arrows), then the clock. */
+   the picker (month arrows), then the slots. */
 #due-cal {
   padding: var(--m);
 }
@@ -848,8 +848,7 @@ body.touch.kb.ed-entry[data-mode="insert"] #due-btn {
 }
 
 .cal-nav,
-#due-clock,
-.due-skip {
+#due-clock {
   display: none;
 }
 
@@ -910,7 +909,7 @@ body.touch .cal-nav {
 }
 
 /* Touch steps (openDue): "day" = calendar alone (header appears once a day is
-   picked); "time" = header + clock. No Confirm: the last tap stores. */
+   picked); "time" = header + slot buttons. No Confirm: the last tap stores. */
 body.touch #due[data-step="day"] .scene:first-child,
 body.touch #due[data-step="time"] #due-cal {
   display: none;
@@ -921,41 +920,21 @@ body.touch #due[data-step="time"] #due-clock {
   padding: var(--m);
 }
 
-/* Clock face: numbers on rings (placed once by setupDue), picked value
-   highlighted; data-stage shows hours or quarters. Drag = touch-action none. */
-#clock-face {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1;
-  touch-action: none;
+/* Slot picker: four full-width buttons; current slot = cabin .active look. */
+#due-slots {
+  display: grid;
+  gap: var(--m);
 }
 
-#clock-face .cal-day {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-#clock-face .cal-day.in {
-  font-size: 14px;
-  color: color-mix(in srgb, var(--light1) 70%, transparent);
-}
-
-#clock-face .cal-day.in[data-sel] {
-  color: var(--light1);
-}
-
-#clock-face[data-stage="hour"] .mn,
-#clock-face[data-stage="min"] .hr {
-  display: none;
-}
-
-body.touch .due-skip {
+#due-slots button {
   font-size: 16px;
   font-weight: 500;
-  display: block;
   width: 100%;
-  margin-top: var(--m);
+}
+
+#due-slots button[data-sel] {
+  background: var(--blue3);
+  border-color: var(--blue2);
 }
 
 /* Touch: bottom edge pinned to the keyboard-down viewport (--fullh), not the

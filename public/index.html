@@ -83,10 +83,14 @@
         </div>
         <div id="cal-grid"></div>
       </div>
-      <!-- touch, after a day press: clock face (setupDue fills it); release on hour (outer 00-11, inner 12-23), then quarter = done -->
+      <!-- touch, after a day press: pick a slot = done -->
       <div class="scene" id="due-clock">
-        <div id="clock-face"></div>
-        <button type="button" id="due-notime" class="due-skip">No time</button>
+        <div id="due-slots">
+          <button type="button" data-slot="morning">Morning</button>
+          <button type="button" data-slot="evening">Evening</button>
+          <button type="button" data-slot="night">Night</button>
+          <button type="button" data-slot="none">None</button>
+        </div>
       </div>
     </form>
   </dialog>

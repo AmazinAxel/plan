@@ -72,10 +72,6 @@ export function getData(db: Database): Data {
   const stored = row ? (JSON.parse(row.json) as Data) : null;
   if (stored && Array.isArray(stored.plans) && stored.plans.length > 0) {
     cacheJson = row!.json;
-    if (typeof stored.version !== "number") { // migrate pre-versioning blobs
-      stored.version = 1;
-      cacheJson = JSON.stringify(stored);
-    }
     return (cache = stored);
   }
   const fresh = seed();

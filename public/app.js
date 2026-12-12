@@ -1276,6 +1276,8 @@ function openBg() {
 
 // ---------- due dates ----------
 // `Entry.due` = "YYYY-MM-DD" (all-day) or "YYYY-MM-DDTHH:MM" (local time).
+// Times are coarse slots only (morning / evening / night), stored as their
+// fixed hour so the calendar feed and sorting need no special case.
 // Strings sort chronologically as-is (all-day before timed on the same day).
 // Reminders come from the server's /api/cal.ics feed (calendar app alarms).
 const DUE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/;
@@ -1285,7 +1287,10 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const cap3 = (s) => cap(s).slice(0, 3);
 const pad2 = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const hhmm = (h, m) => `${pad2(h)}:${pad2(m)}`; // 24h always
+const hhmm = (h, m) => `${pad2(h)}:${pad2(m)}`;
+const SLOTS = [["morning", 9], ["evening", 18], ["night", 21]];
+const slotName = (h) => SLOTS.find((x) => x[1] === h)[0];
+const slotDue = (day, name) => `${day}T${hhmm(SLOTS.find((x) => x[0] === name)[1], 0)}`;
 const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const dayDiff = (a, b) => Math.round((midnight(a) - midnight(b)) / 864e5);
 // "Dec 12", year appended when not this year.
@@ -1305,32 +1310,32 @@ function dueLabel(due, now = new Date()) {
   const { date, timed } = p;
   const n = dayDiff(date, now);
   let text = n < 0 ? `${-n}d late` : n === 0 ? "Today" : n === 1 ? "Tomorrow" : n < 7 ? cap3(DAY_NAMES[date.getDay()]) : monthDay(date, now);
-  if (timed && n >= 0) text += " " + hhmm(date.getHours(), date.getMinutes());
+  if (timed && n >= 0) text += " " + slotName(date.getHours());
   return { text, late: timed ? date <= now : n < 0 };
 }
 
-// Dialog preview: always absolute ("Fri Dec 11, 09:00").
+// Dialog preview: always absolute ("Fri Dec 11, morning").
 function dueLong(due) {
   const { date, timed } = dueDate(due);
-  return `${cap3(DAY_NAMES[date.getDay()])} ${monthDay(date)}${timed ? ", " + hhmm(date.getHours(), date.getMinutes()) : ""}`;
+  return `${cap3(DAY_NAMES[date.getDay()])} ${monthDay(date)}${timed ? ", " + slotName(date.getHours()) : ""}`;
 }
 
 // Free text → due string; "" = no date; null = unparseable. Accepts today/tom,
 // weekdays (mon, next fri), +3d / in 2w / 1m, dec 12 / 12 dec [2027], 12/25,
-// 2026-12-25, a bare day of month (25), plus an optional time anywhere
-// (9am, 9:30pm, 14:00, noon). Time alone = today, tomorrow if already past.
+// 2026-12-25, a bare day of month (25), plus an optional slot anywhere
+// (morning, evening, night, or any prefix: m, e, n; tonight). Slot alone = today, tomorrow if past.
 function parseDue(input, now = new Date()) {
   let s = input.trim().toLowerCase().replace(/\s+/g, " ");
   if (!s) return "";
   let time = null, bad = false;
-  s = s.replace(/(?:^| )(?:at )?(noon|midnight|(\d{1,2})(?::(\d{2}))? ?(am|pm)|(\d{1,2}):(\d{2}))(?= |$)/, (_, all, h1, m1, ap, h2, m2) => {
-    let h, m;
-    if (all === "noon") [h, m] = [12, 0];
-    else if (all === "midnight") [h, m] = [0, 0];
-    else if (ap) { h = +h1; m = +(m1 || 0); if (h < 1 || h > 12) bad = true; h = h % 12 + (ap === "pm" ? 12 : 0); }
-    else { h = +h2; m = +m2; if (h > 23) bad = true; }
-    if (m > 59) bad = true;
-    time = [h, m];
+  // Slot word or any prefix of one (m, ev, nig). Weekday prefixes ("mo") and
+  // units after a number ("3 m") keep their meaning.
+  s = s.replace(/(?:^| )(?:in the |at )?([a-z]+)(?= |$)/g, (all, w, off, str) => {
+    if (time || (/\d$/.test(str.slice(0, off)) && /^(d|days?|w|wks?|weeks?|m|mos?|months?)$/.test(w)) || (w.length === 2 && DAY_NAMES.some((n) => n.startsWith(w)))) return all;
+    if (w === "tonight") { time = [21, 0]; return " today "; }
+    const slot = SLOTS.find(([n]) => n.startsWith(w));
+    if (!slot) return all;
+    time = [slot[1], 0];
     return " ";
   }).trim().replace(/^in /, "");
   if (bad) return null;
@@ -1403,12 +1408,11 @@ function armDueTimer(plan) {
 // ---------- due dialog ----------
 // Desktop: type (live preview + calendar following it), Enter stores; clicking
 // a day fills the field. Touch (no keyboard, no Confirm): calendar → press day
-// → clock face (header = that day) → release on hour → release on quarter =
-// stored and closed. Touch backdrop: calendar = clear date; hour stage =
-// all-day ("No time"); minute stage = HH:00. Desktop backdrop = cancel.
-// Nodes (42 days, 28 clock numbers) are built once and only re-marked; all
+// → Morning / Evening / Night / None (header = that day) = stored and closed.
+// Touch backdrop: calendar = clear date; slot stage = all-day. Desktop backdrop = cancel.
+// Nodes (42 days) are built once and only re-marked; all
 // listeners are wired once (setupDue), state lives in `due` while open.
-let due = null; // { list, entry, shown, day, hour, min, stage }
+let due = null; // { list, entry, shown, day, cur }
 let calCells = null, calKey = "";
 
 // Month grid, flurry's calendar (widgets/status/calendar.rs): weekday row, 6
@@ -1468,24 +1472,12 @@ function commitDue(v) {
   $("due").close();
 }
 
-// Clock (touch): outer ring 00-11, inner 12-23; minute stage = quarters.
-// Positions fixed, set once; the stage only flips which set shows.
-const CLOCK_OUT = 0.4, CLOCK_IN = 0.26; // ring radii, fraction of face width
-function renderClock() {
-  const { day, hour, min, stage } = due;
-  setPreview(`${dueLong(day)}${hour !== null ? ", " + hhmm(hour, min ?? 0) : ""}`);
-  const face = $("clock-face");
-  face.dataset.stage = stage;
-  const v = stage === "hour" ? hour : min;
-  for (const n of face.children) n.toggleAttribute("data-sel", n._v === v && n._hr === (stage === "hour"));
-}
-
 function openDue(target = selected()) {
   if (!target?.entry) return;
   const dlg = $("due");
   const cur = dueDate(target.entry.due);
-  due = { ...target, shown: new Date(), day: null, hour: null, min: null, stage: "hour", cur };
-  $("due-input").value = target.entry.due ? target.entry.due.replace("T", " ") : "";
+  due = { ...target, shown: new Date(), day: null, cur };
+  $("due-input").value = target.entry.due ? (target.entry.due.length > 10 ? target.entry.due.slice(0, 10) + " " + slotName(+target.entry.due.slice(11, 13)) : target.entry.due) : "";
   setScene(dlg);
   const wall = dlg.querySelector(".scene").style.cssText; // same wallpaper on every panel
   dlg.querySelectorAll(".scene").forEach((s) => { s.style.cssText = wall; });
@@ -1498,7 +1490,7 @@ function openDue(target = selected()) {
 }
 
 function setupDue() {
-  const dlg = $("due"), input = $("due-input"), grid = $("cal-grid"), face = $("clock-face");
+  const dlg = $("due"), input = $("due-input"), grid = $("cal-grid");
   const span = (cls, text) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
   grid.append(...DAY_NAMES.map((n) => span("cal-wd", cap3(n))));
   calCells = Array.from({ length: 42 }, () => grid.appendChild(span("cal-day", "")));
@@ -1519,22 +1511,23 @@ function setupDue() {
     if (e.target !== dlg) return false;
     if (!state.isTouch) dlg.close();
     else if (dlg.dataset.step === "day") commitDue("");
-    else commitDue(due.stage === "min" ? `${due.day}T${hhmm(due.hour, 0)}` : due.day);
+    else commitDue(due.day);
   });
   press(grid, (e) => {
     const d = e.target.closest(".cal-day")?.dataset.day;
     if (!d) return false;
     if (state.isTouch) {
       const { cur } = due;
-      Object.assign(due, { day: d, stage: "hour", hour: cur?.timed ? cur.date.getHours() : null,
-        min: cur?.timed ? Math.round(cur.date.getMinutes() / 15) * 15 % 60 : null });
+      due.day = d;
+      setPreview(dueLong(d));
+      const sel = cur?.timed ? slotName(cur.date.getHours()) : cur ? "none" : null;
+      for (const btn of $("due-slots").children) btn.toggleAttribute("data-sel", btn.dataset.slot === sel);
       dlg.dataset.step = "time";
-      renderClock();
       return;
     }
     // Desktop: fill the field (keeps a typed time), keep typing.
     const v = parseDue(input.value);
-    input.value = d + (v?.length > 10 ? " " + v.slice(11) : "");
+    input.value = d + (v?.length > 10 ? " " + slotName(+v.slice(11, 13)) : "");
     showDue();
     input.focus();
   });
@@ -1545,42 +1538,10 @@ function setupDue() {
   });
   if (!state.isTouch) return;
 
-  press($("due-notime"), () => commitDue(due.day));
-  const place = (turn, r, cls, text, v, hr) => {
-    const n = span(cls, text);
-    const a = turn * 2 * Math.PI;
-    n.style.left = `${50 + Math.sin(a) * r * 100}%`;
-    n.style.top = `${50 - Math.cos(a) * r * 100}%`;
-    n._v = v; n._hr = hr;
-    return n;
-  };
-  face.append(
-    ...Array.from({ length: 24 }, (_, h) => place((h % 12) / 12, h < 12 ? CLOCK_OUT : CLOCK_IN, h < 12 ? "cal-day hr" : "cal-day hr in", pad2(h), h, true)),
-    ...[0, 15, 30, 45].map((m) => place(m / 60, CLOCK_OUT, "cal-day mn", ":" + pad2(m), m, false)),
-  );
-  // Value read on release only (no live tracking): angle picks the slot,
-  // distance the hour ring. Release on hour → minute stage; on minute = stored.
-  let down = false;
-  face.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    swallowNextClick();
-    face.setPointerCapture(e.pointerId);
-    down = true;
-  });
-  face.addEventListener("pointercancel", () => { down = false; });
-  face.addEventListener("pointerup", (e) => {
-    if (!down) return;
-    down = false;
-    const r = face.getBoundingClientRect();
-    const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
-    const turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
-    if (due.stage === "hour") {
-      const h = Math.round(turn * 12) % 12;
-      due.hour = Math.hypot(x, y) / r.width < (CLOCK_OUT + CLOCK_IN) / 2 ? h + 12 : h;
-      due.stage = "min";
-      due.min = null;
-      renderClock();
-    } else commitDue(`${due.day}T${hhmm(due.hour, (Math.round(turn * 4) % 4) * 15)}`);
+  press($("due-slots"), (e) => {
+    const slot = e.target.closest("[data-slot]")?.dataset.slot;
+    if (!slot) return false;
+    commitDue(slot === "none" ? due.day : slotDue(due.day, slot));
   });
 }
 
@@ -1656,7 +1617,6 @@ function imgFor(id, size) {
     // to) shows its pictures in the same frame instead of a blank box first.
     el.decode().catch(() => {});
     el.addEventListener("error", () => healBrokenImage(id));
-    el.addEventListener("load", () => recordImageSize(id, el));
     imgCache.set(id, el);
   }
   if (size && !el.classList.contains("sized")) {
@@ -1665,17 +1625,6 @@ function imgFor(id, size) {
     el.classList.add("sized");
   }
   return el;
-}
-
-// Backfill for images stored before sizes were recorded: one save, after which
-// every later load reserves the box up front.
-function recordImageSize(id, el) {
-  if (!el.naturalWidth || !el.naturalHeight) return;
-  let changed = false;
-  eachEntry(state.data, (e) => {
-    if (e.image === id && !e.imageSize) { e.imageSize = [el.naturalWidth, el.naturalHeight]; changed = true; }
-  });
-  if (changed) save();
 }
 
 async function imageSize(blob) {
