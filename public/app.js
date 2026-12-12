@@ -1328,10 +1328,11 @@ function parseDue(input, now = new Date()) {
   let s = input.trim().toLowerCase().replace(/\s+/g, " ");
   if (!s) return "";
   let time = null, bad = false;
-  // Slot word or any prefix of one (m, ev, nig). Weekday prefixes ("mo") and
+  // Slot word or any prefix of one (m, ev, nig). Weekday prefixes ("mo") stay
+  // days unless last after a date ("mon mo" = morning; slot always comes last), and
   // units after a number ("3 m") keep their meaning.
   s = s.replace(/(?:^| )(?:in the |at )?([a-z]+)(?= |$)/g, (all, w, off, str) => {
-    if (time || (/\d$/.test(str.slice(0, off)) && /^(d|days?|w|wks?|weeks?|m|mos?|months?)$/.test(w)) || (w.length === 2 && DAY_NAMES.some((n) => n.startsWith(w)))) return all;
+    if (time || (/\d$/.test(str.slice(0, off)) && /^(d|days?|w|wks?|weeks?|m|months?)$/.test(w)) || (w.length === 2 && DAY_NAMES.some((n) => n.startsWith(w)) && !(off + all.length === str.length && /[a-z0-9] *$/.test(str.slice(0, off)) && !/(^| )next *$/.test(str.slice(0, off))))) return all;
     if (w === "tonight") { time = [21, 0]; return " today "; }
     const slot = SLOTS.find(([n]) => n.startsWith(w));
     if (!slot) return all;
@@ -1356,7 +1357,7 @@ function parseDue(input, now = new Date()) {
   else if (/^(today|tod|now)$/.test(s)) date = today;
   else if (/^(tomorrow|tom|tmr|tmrw)$/.test(s)) date = add(1);
   else if (s === "next week") date = add(7);
-  else if ((m = /^\+?(\d+) ?(d|days?|w|wks?|weeks?|m|mos?|months?)$/.exec(s))) {
+  else if ((m = /^\+?(\d+) ?(d|days?|w|wks?|weeks?|m|months?)$/.exec(s))) {
     const n = +m[1];
     date = m[2][0] === "d" ? add(n) : m[2][0] === "w" ? add(7 * n)
       : new Date(y, mo + n, Math.min(d, new Date(y, mo + n + 1, 0).getDate()));
